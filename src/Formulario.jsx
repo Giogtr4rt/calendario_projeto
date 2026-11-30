@@ -7,8 +7,6 @@ const TIPOS_DE_FICHEIRO = 'image/jpeg,image/png,image/webp,video/mp4';
 
 const dois = (numero) => String(numero).padStart(2, '0'); // 5 -> "05"
 
-// A caixa colorida no topo do formulário que explica o estado da publicação (publicada, a publicar ou com erro).
-// As cores vêm da classe "estado-..." (App.css).
 function AvisoEstado({ estado, icone, titulo, children }) {
     return (
         <div className={`aviso-estado estado-${estado}`}>
@@ -23,7 +21,7 @@ function AvisoEstado({ estado, icone, titulo, children }) {
     );
 }
 
-// Transforma uma data nos textos que os campos "date" e "time" precisam: "2026-11-27" e "09:00".
+// Transforma uma data nos textos dos campos de data e hora.
 function paraCampos(data) {
     return {
         data: `${data.getFullYear()}-${dois(data.getMonth() + 1)}-${dois(data.getDate())}`,
@@ -48,7 +46,6 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
     const campos = paraCampos(dataDoFormulario);
     const hojeTexto = paraCampos(new Date()).data; // o campo da data não deixa escolher dias que já passaram
 
-    // Um único estado com todos os campos do formulário (como no Formulario e nas Tarefas do REACTAPP1)
     const [formData, setFormData] = useState({
         rede: publicacao ? publicacao.rede : 'Instagram',
         legenda: publicacao ? publicacao.legenda : '',
@@ -63,8 +60,6 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
     const [aGuardar, setAGuardar] = useState(false); // evita carregar duas vezes em "Agendar"
     const [aEnviarImagem, setAEnviarImagem] = useState(false); // só se pode guardar quando a imagem já chegou
 
-    // A tecla Esc fecha a janela, esteja o cursor onde estiver.
-    // O "return" desliga o ouvinte quando a janela fecha (senão ficava a ouvir para sempre).
     useEffect(() => {
         function teclaCarregada(e) {
             if (e.key === 'Escape') aoFechar();
@@ -73,7 +68,6 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
         return () => document.removeEventListener('keydown', teclaCarregada);
     }, [aoFechar]);
 
-    // Esta função é chamada quando o formulário é submetido
     async function handleSubmit(e) {
         e.preventDefault(); // impede o recarregamento da página
         setErro('');

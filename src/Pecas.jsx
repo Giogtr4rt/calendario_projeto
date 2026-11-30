@@ -1,8 +1,5 @@
-// O fuso horário do computador de quem está a usar o site (por exemplo "Europe/Lisbon").
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-// Cada estado tem um texto e um ícone. As cores estão no App.css (estado-agendada, estado-publicada...).
-// "A publicar" e "Erro" só aparecem no modo direto (quando o servidor publica a sério).
 export const ESTADOS = {
     agendada: { texto: 'Agendada', icone: 'relogio' },
     'a-publicar': { texto: 'A publicar', icone: 'relogio' },

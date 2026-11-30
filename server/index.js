@@ -5,20 +5,6 @@
 //  - As imagens ficam na pasta server/uploads/ e usam nomes aleatórios.
 //  - Em produção (Docker), este servidor também mostra o site (a pasta dist, criada por npm run build).
 //
-// DOIS MODOS:
-//   direto        há chaves do Instagram e/ou do YouTube -> cada pessoa liga a sua própria conta
-//   demonstração  não há chaves                         -> nada é publicado, apenas se guarda o calendário
-//
-// Pedidos que o servidor percebe:
-//   GET    /api/modo                        -> diz em que modo está (e, no modo direto, o estado das contas ligadas)
-//   GET    /api/publicacoes                 -> lista as publicações
-//   POST   /api/publicacoes                 -> cria uma publicação
-//   PUT    /api/publicacoes/:id             -> edita uma publicação
-//   DELETE /api/publicacoes/:id             -> elimina uma publicação
-//   POST   /api/imagens                     -> recebe uma imagem e devolve o endereço dela
-//   GET    /api/connections/:rede/start     -> (modo direto) leva o browser ao Instagram/YouTube para ligar a conta
-//   GET    /api/connections/:rede/callback  -> (modo direto) é para aqui que a rede traz o browser de volta
-//   DELETE /api/connections/:rede           -> (modo direto) desliga a conta
 
 import express from 'express';
 import fs from 'node:fs';
@@ -222,7 +208,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// ---------- 4. Rotas da aplicação ----------
+// ---------- Rotas da aplicação ----------
 
 // Diz ao site em que modo estamos (para ele mostrar o aviso certo)
 app.get('/api/modo', (req, res) => {
@@ -335,7 +321,7 @@ app.post('/api/imagens', express.raw({ type: Object.keys(TIPOS_FICHEIRO), limit:
   res.status(201).json({ url: `/uploads/${nome}`, tipoMidia: extensao === '.mp4' ? 'video' : 'imagem' });
 });
 
-// ---------- 5. Ligar as contas do Instagram e do YouTube (só no modo direto) ----------
+// ---------- Ligações das contas ----------
 // O fluxo: o site leva o browser a /start -> o servidor manda-o para o Instagram/YouTube -> a pessoa aceita ->
 // a rede traz o browser de volta a /callback com um código -> o servidor troca-o por tokens e volta ao site.
 // Estes dois endereços de retorno (PUBLIC_BASE_URL + /api/connections/instagram/callback, e o do youtube) são os que
@@ -379,7 +365,7 @@ if (modo === 'direto') {
   });
 }
 
-// ---------- 6. Imagens e site ----------
+// ---------- Imagens e site ----------
 
 app.use('/uploads', express.static(pastaImagens)); // mostra as imagens guardadas
 app.get(['/termos', '/privacidade'], (_req, res) => res.sendFile(path.join(pastaSite, 'index.html')));
@@ -390,7 +376,7 @@ app.use((erro, _req, res, next) => {
   next(erro);
 });
 
-// ---------- 7. Publicar à hora marcada (só no modo direto) ----------
+// ---------- Publicações agendadas ----------
 // O Instagram e o YouTube não sabem agendar. Por isso o servidor vê de 30 em 30 segundos se alguma publicação já chegou
 // à hora e, se sim, publica-a. Os estados por onde uma publicação passa:
 //   agendada -> a-publicar -> publicada     deu certo

@@ -12,13 +12,11 @@ const MAX_IMAGEM = 8 * 1024 * 1024; // 8 MB (o mesmo limite do servidor)
 const MAX_VIDEO = 100 * 1024 * 1024;
 const ECRA_GRANDE = 1024; // a partir desta largura (em píxeis) aparece a barra lateral e o calendário completo
 
-// O dia de hoje, à meia-noite
 function inicioDeHoje() {
     const agora = new Date();
     return new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
 }
 
-// Diz se uma data está no mês de hoje
 function eDesteMes(data) {
     const agora = new Date();
     return data.getFullYear() === agora.getFullYear() && data.getMonth() === agora.getMonth();
@@ -58,8 +56,6 @@ async function paraJpeg(ficheiro, rede) {
     });
 }
 
-// Faz um pedido ao servidor e devolve a resposta já em JSON.
-// Se algo correr mal, "lança" um erro com uma mensagem que se pode mostrar a quem usa o site.
 async function pedir(url, opcoes) {
     let resposta;
     try {
@@ -79,7 +75,6 @@ async function pedir(url, opcoes) {
     return dados;
 }
 
-// Os dados que se enviam ao servidor ao criar ou editar uma publicação
 function pedidoJson(metodo, dados) {
     return { method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) };
 }

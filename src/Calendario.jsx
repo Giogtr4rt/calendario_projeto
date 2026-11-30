@@ -17,12 +17,10 @@ function mesmoDia(a, b) {
     return a.toDateString() === b.toDateString();
 }
 
-// A hora de uma publicação no relógio do computador, por exemplo "09:30"
 function horaDe(publicacao) {
     return new Date(publicacao.dataHora).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 }
 
-// "1 publicação" ou "3 publicações"
 function textoPublicacoes(quantidade) {
     return quantidade === 1 ? '1 publicação' : `${quantidade} publicações`;
 }
