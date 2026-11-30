@@ -367,6 +367,14 @@ if (modo === 'direto') {
 
 // ---------- Imagens e site ----------
 
+app.use('/uploads', (req, res, next) => {
+  const utilizador = auth.utilizadorDoPedido(req);
+  if (!utilizador) return res.status(401).json({ erro: 'Inicia sessão para aceder aos ficheiros.' });
+  if (!store.mediaDoUtilizador(path.basename(req.path), utilizador.id)) {
+    return res.status(404).json({ erro: 'Ficheiro não encontrado.' });
+  }
+  next();
+});
 app.use('/uploads', express.static(pastaImagens)); // mostra as imagens guardadas
 app.get(['/termos', '/privacidade'], (_req, res) => res.sendFile(path.join(pastaSite, 'index.html')));
 app.use(express.static(pastaSite)); // mostra o site (só existe depois de "npm run build")
@@ -435,12 +443,7 @@ async function verificarPublicacoes() {
   }
 }
 
-// No Express 5, se o arranque falhar (por exemplo, a porta já estar a ser usada), a função recebe o erro.
-app.listen(PORT, (erro) => {
-  if (erro) {
-    console.error(`Não consegui arrancar o servidor na porta ${PORT}: ${erro.message}`);
-    process.exit(1);
-  }
+const servidor = app.listen(PORT, () => {
   console.log(`Servidor a correr em http://localhost:${PORT}`);
 
   if (modo === 'direto') {
@@ -457,4 +460,9 @@ app.listen(PORT, (erro) => {
     setInterval(redes.manterLigacoes, 6 * 60 * 60 * 1000);
     verificarPublicacoes();
   }
+});
+
+servidor.on('error', (erro) => {
+  console.error(`Não consegui arrancar o servidor na porta ${PORT}: ${erro.message}`);
+  process.exit(1);
 });
