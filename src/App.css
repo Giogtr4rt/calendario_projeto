@@ -1,0 +1,1213 @@
+/* =====================================================================
+   App.css: o aspeto do site (é o design da primeira versão do Social Planner).
+
+   O Bootstrap já está instalado, por isso usamos as classes dele (btn, modal, form-control...).
+   Aqui só mudamos as cores, os tamanhos e os cantos para ficarem como no design.
+
+   Partes:  1. Cores e medidas         2. Bootstrap com o nosso aspeto   3. Peças pequenas
+            4. Estrutura da página     5. Cabeçalho e avisos             6. Calendário
+            7. Lista do dia (telemóvel)  8. Janela do formulário         9. Aviso em baixo
+   ===================================================================== */
+
+/* ---------- 1. Cores e medidas ---------- */
+:root {
+    /* Azul da marca */
+    --azul-50: #f2f4ff;
+    --azul-100: #e5e9ff;
+    --azul-200: #ccd4ff;
+    --azul-300: #a3b1ff;
+    --azul-400: #5e76fd;
+    --azul-600: #0f31f2;
+    --azul-700: #0a27c7;
+    --azul-800: #091e95;
+
+    /* Cinzentos (com um toque de azul) */
+    --cinza-25: #f8f9fe;
+    --cinza-50: #f4f6fd;
+    --cinza-100: #eef0f7;
+    --cinza-200: #e3e7f5;
+    --cinza-300: #cbd2ea;
+    --cinza-400: #a4aac6;
+    --cinza-500: #6b7396;
+    --cinza-600: #5b6389;
+    --cinza-700: #4b5478;
+    --cinza-900: #0d1236;
+    --borda-campo: #8189aa; /* o contorno dos campos (tem contraste suficiente sobre o branco) */
+
+    /* Estados e erros */
+    --verde-100: #dcf5e7;
+    --verde-200: #b7e8cd;
+    --verde-500: #12a15a;
+    --verde-700: #0a6a3b;
+    --vermelho-100: #ffe3e6;
+    --vermelho-200: #ffc2ca;
+    --vermelho-500: #e5304a;
+    --vermelho-700: #b3122b;
+
+    /* Redes */
+    --instagram-1: #d62976;
+    --instagram-2: #7b3fe4;
+    --tiktok: #0b0b12;
+
+    /* Cantos e sombras */
+    --raio-pequeno: 6px;
+    --raio-medio: 10px;
+    --raio-grande: 16px;
+    --sombra-cartao: 0 1px 2px rgb(13 18 54 / 4%), 0 4px 16px rgb(13 18 54 / 6%);
+    --sombra-janela: 0 1px 3px rgb(13 18 54 / 6%), 0 12px 32px rgb(13 18 54 / 14%);
+    --sombra-foco: 0 0 0 4px rgb(15 49 242 / 20%);
+    --sombra-botao: 0 4px 12px rgb(15 49 242 / 28%);
+
+    /* A letra (Plus Jakarta Sans vem do Google Fonts, no index.html; sem internet usa uma parecida) */
+    --letra: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+    /* As variáveis do próprio Bootstrap que mudam o aspeto geral */
+    --bs-body-font-family: var(--letra);
+    --bs-body-font-size: 14px;
+    --bs-body-line-height: 1.571;
+    --bs-body-color: var(--cinza-900);
+    --bs-body-bg: var(--cinza-50);
+    --bs-border-color: var(--cinza-200);
+}
+
+/* ---------- 2. Bootstrap com o nosso aspeto ---------- */
+
+body {
+    -webkit-font-smoothing: antialiased;
+}
+
+/* O Bootstrap põe margens e tamanhos nestes elementos; aqui tiramos para controlarmos nós. */
+h1,
+h2,
+p,
+ul {
+    margin: 0;
+}
+ul {
+    padding: 0;
+    list-style: none;
+}
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* O anel azul à volta do que está selecionado com o teclado (tecla Tab) */
+:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--sombra-foco);
+}
+
+/* Botões: todos com 40 px de altura e cantos redondos */
+.btn {
+    --bs-btn-padding-x: 16px;
+    --bs-btn-padding-y: 0;
+    --bs-btn-font-family: var(--letra);
+    --bs-btn-font-size: 14px;
+    --bs-btn-font-weight: 600;
+    --bs-btn-line-height: 20px;
+    --bs-btn-border-radius: var(--raio-medio);
+    --bs-btn-focus-box-shadow: var(--sombra-foco);
+    --bs-btn-disabled-opacity: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    white-space: nowrap;
+}
+
+/* Botão principal (azul) */
+.btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--azul-600);
+    --bs-btn-border-color: var(--azul-600);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--azul-700);
+    --bs-btn-hover-border-color: var(--azul-700);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--azul-800);
+    --bs-btn-active-border-color: var(--azul-800);
+    --bs-btn-disabled-color: var(--cinza-400);
+    --bs-btn-disabled-bg: var(--cinza-100);
+    --bs-btn-disabled-border-color: var(--cinza-200);
+    box-shadow: var(--sombra-botao);
+}
+.btn-primary:disabled {
+    box-shadow: none;
+}
+
+/* Botão secundário (branco com contorno) */
+.btn-outline-secondary {
+    --bs-btn-color: var(--cinza-900);
+    --bs-btn-bg: #fff;
+    --bs-btn-border-color: var(--cinza-300);
+    --bs-btn-hover-color: var(--cinza-900);
+    --bs-btn-hover-bg: var(--cinza-25);
+    --bs-btn-hover-border-color: var(--cinza-400);
+    --bs-btn-active-color: var(--cinza-900);
+    --bs-btn-active-bg: var(--cinza-100);
+    --bs-btn-active-border-color: var(--cinza-400);
+    --bs-btn-disabled-color: var(--cinza-400);
+    --bs-btn-disabled-bg: var(--cinza-100);
+    --bs-btn-disabled-border-color: var(--cinza-200);
+}
+
+/* Botão de eliminar (vermelho claro) */
+.btn-outline-danger {
+    --bs-btn-color: var(--vermelho-700);
+    --bs-btn-bg: #fff;
+    --bs-btn-border-color: var(--vermelho-200);
+    --bs-btn-hover-color: var(--vermelho-700);
+    --bs-btn-hover-bg: var(--vermelho-100);
+    --bs-btn-hover-border-color: var(--vermelho-200);
+    --bs-btn-active-color: var(--vermelho-700);
+    --bs-btn-active-bg: var(--vermelho-200);
+    --bs-btn-active-border-color: var(--vermelho-200);
+}
+
+/* Botão quadrado só com um ícone */
+.botao-icone {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+}
+
+/* Campos de texto, data e hora */
+.form-label {
+    margin-bottom: 8px;
+    font: 600 13px/20px var(--letra);
+    color: var(--cinza-900);
+}
+.form-control {
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--borda-campo);
+    border-radius: var(--raio-medio);
+    background-color: #fff;
+    color: var(--cinza-900);
+    font: 400 14px/22px var(--letra);
+}
+.form-control:hover {
+    border-color: var(--cinza-600);
+}
+.form-control:focus {
+    border-color: var(--azul-600);
+    background-color: #fff;
+    color: var(--cinza-900);
+    box-shadow: inset 0 0 0 0.5px var(--azul-600), var(--sombra-foco);
+}
+.form-control:disabled {
+    border-color: var(--cinza-300);
+    background-color: var(--cinza-100);
+    color: var(--cinza-700);
+}
+textarea.form-control {
+    min-height: 144px;
+    height: auto;
+    padding: 16px 16px 40px; /* o espaço em baixo é para o contador de caracteres */
+    resize: vertical;
+}
+
+/* ---------- 3. Peças pequenas ---------- */
+
+/* Logótipo */
+.logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+.logo-simbolo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    color: #fff;
+    background: linear-gradient(135deg, var(--azul-400), var(--azul-600));
+}
+.logo-nome {
+    font: 800 18px/24px var(--letra);
+    letter-spacing: -0.01em;
+    color: var(--cinza-900);
+}
+.logo-destaque {
+    color: var(--azul-600);
+}
+.logo-compacto {
+    gap: 8px;
+}
+.logo-compacto .logo-simbolo {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+}
+.logo-compacto .logo-nome {
+    font-size: 15px;
+    line-height: 20px;
+}
+
+/* O quadradinho com o logótipo da rede (pequeno, médio e grande) */
+.selo {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: #fff;
+    border-radius: 28%;
+}
+.selo-pequeno {
+    width: 16px;
+    height: 16px;
+}
+.selo-medio {
+    width: 24px;
+    height: 24px;
+}
+.selo-grande {
+    width: 40px;
+    height: 40px;
+}
+.selo-instagram {
+    background: linear-gradient(135deg, var(--instagram-1), var(--instagram-2));
+}
+.selo-tiktok {
+    background: var(--tiktok);
+}
+
+/* Cada estado tem as suas cores. Quem usa a classe (etiqueta, chip, bolinha, aviso) usa estas variáveis. */
+.estado-agendada,
+.estado-a-publicar {
+    --e-fundo: var(--azul-100);
+    --e-borda: var(--azul-200);
+    --e-texto: var(--azul-700);
+    --e-ponto: var(--azul-600);
+}
+.estado-publicada {
+    --e-fundo: var(--verde-100);
+    --e-borda: var(--verde-200);
+    --e-texto: var(--verde-700);
+    --e-ponto: var(--verde-500);
+}
+.estado-erro {
+    --e-fundo: var(--vermelho-100);
+    --e-borda: var(--vermelho-200);
+    --e-texto: var(--vermelho-700);
+    --e-ponto: var(--vermelho-500);
+}
+
+/* A etiqueta "Agendada" / "Publicada" */
+.estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 24px;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--e-borda);
+    border-radius: 999px;
+    background: var(--e-fundo);
+    color: var(--e-texto);
+    font: 600 12px/16px var(--letra);
+    white-space: nowrap;
+}
+
+/* ---------- 4. Estrutura da página ---------- */
+/* Telemóvel primeiro. A partir de 1024 px de largura aparece a barra lateral e o calendário completo. */
+
+.app {
+    min-height: 100dvh;
+}
+.principal {
+    min-width: 0;
+}
+.pagina {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 16px 96px; /* o espaço em baixo é para o botão flutuante "Nova publicação" */
+}
+
+/* Barra de topo (telemóvel) */
+.barra-topo {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    height: 56px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--cinza-200);
+    background: #fff;
+}
+
+/* Barra lateral (ecrã grande) */
+.barra-lateral {
+    display: none;
+}
+.barra-lateral-logo {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 4px 8px;
+    border-radius: var(--raio-medio);
+}
+.barra-lateral nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: var(--raio-medio);
+    font: 600 14px/20px var(--letra);
+    color: var(--cinza-600);
+}
+.menu-item:hover {
+    background: var(--cinza-25);
+    color: var(--cinza-900);
+}
+.menu-item.ativo,
+.menu-item.ativo:hover {
+    background: var(--azul-100);
+    color: var(--azul-700);
+}
+.legendas {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 0 12px;
+    margin-top: 8px;
+}
+.titulo-pequeno {
+    margin-bottom: 8px;
+    font: 600 11px/16px var(--letra);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cinza-600);
+}
+.legendas ul {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+.legendas li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 13px/20px var(--letra);
+}
+.fuso {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto; /* empurra esta nota para o fundo da barra */
+    padding: 12px;
+    border-top: 1px solid var(--cinza-200);
+    font: 500 12px/16px var(--letra);
+    color: var(--cinza-600);
+    overflow-wrap: anywhere;
+}
+.fuso svg {
+    flex: none;
+}
+
+@media (min-width: 1024px) {
+    .app {
+        display: grid;
+        grid-template-columns: 232px minmax(0, 1fr);
+    }
+    .barra-lateral {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        height: 100dvh;
+        padding: 24px 16px;
+        border-right: 1px solid var(--cinza-200);
+        background: #fff;
+        overflow-y: auto;
+    }
+    .barra-topo {
+        display: none;
+    }
+    .pagina {
+        gap: 24px;
+        max-width: 1400px;
+        padding: 32px;
+    }
+}
+
+/* ---------- 5. Cabeçalho e avisos ---------- */
+
+.cabecalho {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.cabecalho-navegacao {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.setas {
+    display: flex;
+    gap: 8px;
+}
+.titulo-mes {
+    order: -1; /* no telemóvel, o título fica à esquerda e os botões à direita */
+    flex: 1;
+    font: 700 22px/30px var(--letra);
+    letter-spacing: -0.01em;
+}
+.titulo-mes::first-letter,
+.lista-do-dia-titulo::first-letter {
+    text-transform: uppercase; /* "novembro" -> "Novembro" */
+}
+.cabecalho-ferramentas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+@media (min-width: 1024px) {
+    .cabecalho {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px 24px;
+    }
+    .titulo-mes {
+        order: 0;
+        flex: none;
+        margin-left: 4px;
+        font-size: 28px;
+        line-height: 36px;
+    }
+}
+
+/* O filtro "Todas | Instagram | TikTok" */
+.filtro {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-medio);
+    background: #fff;
+}
+.filtro-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font: 600 13px/20px var(--letra);
+    color: var(--cinza-600);
+    white-space: nowrap;
+    transition: background-color 0.15s, color 0.15s;
+}
+.filtro-item:hover {
+    color: var(--cinza-900);
+}
+.filtro-item.selecionado {
+    background: var(--azul-100);
+    color: var(--azul-700);
+}
+
+/* Aviso do modo de demonstração */
+.aviso-demo {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--azul-200);
+    border-radius: var(--raio-medio);
+    background: var(--azul-50);
+    color: var(--azul-700);
+    font: 500 14px/22px var(--letra);
+}
+.aviso-demo svg {
+    flex: none;
+    margin-top: 3px;
+}
+.aviso-demo p + p {
+    margin-top: 4px; /* quando o aviso tem várias linhas (modo direto com avisos) */
+}
+
+/* As contas do Instagram e do TikTok (modo direto): o estado de cada uma e o botão Ligar / Desligar */
+.contas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.conta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 280px;
+    padding: 12px 16px;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-medio);
+    background: #fff;
+}
+.conta-info {
+    flex: 1;
+    min-width: 0;
+}
+.conta-nome {
+    font: 600 14px/20px var(--letra);
+    color: var(--cinza-900);
+}
+.conta-estado {
+    font: 500 13px/20px var(--letra);
+    color: var(--cinza-600);
+    overflow-wrap: anywhere;
+}
+.conta-estado.ligada {
+    color: var(--verde-700);
+}
+.conta-estado.expirada {
+    color: var(--vermelho-700);
+}
+.conta .btn {
+    height: 36px;
+}
+
+/* Aviso de erro (na página e dentro do formulário) */
+.aviso-erro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--vermelho-200);
+    border-radius: var(--raio-medio);
+    background: var(--vermelho-100);
+    color: var(--vermelho-700);
+    font: 500 14px/22px var(--letra);
+}
+.aviso-erro p {
+    flex: 1;
+    min-width: 200px;
+}
+.aviso-erro svg {
+    flex: none;
+}
+
+/* ---------- 6. Calendário ---------- */
+/* No ecrã grande: uma grelha com as publicações em etiquetas (chips).
+   No telemóvel: os dias só têm bolinhas e a lista do dia escolhido aparece por baixo. */
+
+.calendario {
+    overflow: hidden;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-grande);
+    background: #fff;
+    box-shadow: var(--sombra-cartao);
+}
+.calendario-semanas,
+.calendario-dias {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calendario-semanas {
+    border-bottom: 1px solid var(--cinza-200);
+    background: var(--cinza-25);
+}
+.calendario-semanas span {
+    padding: 10px 12px;
+    font: 600 11px/16px var(--letra);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cinza-600);
+}
+.calendario-dias {
+    grid-auto-rows: minmax(140px, auto);
+}
+
+.dia {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 6px 8px 8px;
+    border-right: 1px solid var(--cinza-200);
+    border-bottom: 1px solid var(--cinza-200);
+    background: #fff;
+    cursor: pointer;
+}
+.dia:nth-child(7n) {
+    border-right: 0;
+}
+.dia:nth-last-child(-n + 7) {
+    border-bottom: 0;
+}
+.dia.fora {
+    background: var(--cinza-25); /* dias de outro mês */
+}
+.dia.hoje {
+    background: var(--azul-50);
+}
+
+/* O número do dia (o de hoje fica num círculo azul) */
+.dia-numero {
+    display: inline-grid;
+    place-items: center;
+    align-self: flex-start;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    font: 600 14px/20px var(--letra);
+    font-variant-numeric: tabular-nums;
+    color: var(--cinza-900);
+}
+.dia.fora .dia-numero {
+    color: var(--cinza-600);
+    font-weight: 500;
+}
+.dia.hoje .dia-numero {
+    background: var(--azul-600);
+    color: #fff;
+    font-weight: 700;
+}
+
+/* As publicações de um dia (ecrã grande) */
+.dia-etiquetas {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px 0 4px;
+    border: 1px solid var(--e-borda);
+    border-radius: var(--raio-pequeno);
+    background: var(--e-fundo);
+    color: var(--e-texto);
+    text-align: left;
+    transition: box-shadow 0.15s;
+}
+.chip:hover {
+    box-shadow: 0 1px 3px rgb(13 18 54 / 16%);
+}
+.chip-hora {
+    flex: none;
+    font: 600 12px/16px var(--letra);
+    font-variant-numeric: tabular-nums;
+}
+.chip-texto {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 12px/16px var(--letra);
+}
+.chip-estado {
+    display: inline-flex;
+    flex: none;
+    color: var(--e-ponto);
+}
+
+/* As bolinhas (só no telemóvel) */
+.dia-bolinhas {
+    display: none;
+    justify-content: center;
+    gap: 3px;
+    height: 6px;
+}
+.bolinha {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--e-ponto);
+}
+
+@media (min-width: 1024px) {
+    .dia:hover {
+        /* um azul muito leve por cima da cor do dia */
+        background-image: linear-gradient(rgb(15 49 242 / 3%), rgb(15 49 242 / 3%));
+    }
+    .dia.passado {
+        cursor: default; /* não se criam publicações no passado */
+    }
+    .dia.passado:hover {
+        background-image: none;
+    }
+}
+
+@media (max-width: 1023.98px) {
+    /* O calendário passa a ser um "mês pequeno": só números e bolinhas */
+    .calendario {
+        padding: 8px;
+    }
+    .calendario-semanas {
+        border-bottom: 0;
+        background: transparent;
+    }
+    .calendario-semanas span {
+        padding: 6px 0;
+        text-align: center;
+        letter-spacing: 0.04em;
+    }
+    .calendario-dias {
+        grid-auto-rows: 52px;
+    }
+    .dia,
+    .dia.fora,
+    .dia.hoje {
+        align-items: center;
+        gap: 2px;
+        padding: 4px 0 0;
+        border: 0;
+        border-radius: var(--raio-medio);
+        background: transparent;
+    }
+    .dia.selecionado {
+        background: var(--azul-100);
+    }
+    .dia-numero {
+        align-self: center;
+        width: 36px;
+        height: 36px;
+    }
+    .dia-etiquetas {
+        display: none;
+    }
+    .dia-bolinhas {
+        display: flex;
+    }
+}
+
+/* ---------- 7. Lista do dia (telemóvel) ---------- */
+
+.lista-do-dia {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+}
+.lista-do-dia-cabecalho {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+.lista-do-dia-titulo {
+    font: 700 22px/30px var(--letra);
+    letter-spacing: -0.01em;
+}
+.lista-do-dia-contagem {
+    font: 500 13px/20px var(--letra);
+    color: var(--cinza-600);
+}
+.lista-vazia {
+    padding: 24px;
+    border: 1px dashed var(--cinza-300);
+    border-radius: var(--raio-medio);
+    background: #fff;
+    text-align: center;
+    color: var(--cinza-600);
+}
+.linha {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 70px;
+    padding: 12px;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-medio);
+    background: #fff;
+    color: var(--cinza-900);
+    text-align: left;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+.linha:hover {
+    background: var(--cinza-25);
+    border-color: var(--cinza-300);
+}
+.linha-corpo {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.linha-titulo {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 600 14px/20px var(--letra);
+}
+.linha-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 12px/16px var(--letra);
+    color: var(--cinza-600);
+}
+.linha > svg {
+    flex: none;
+    color: var(--cinza-500);
+}
+
+@media (max-width: 1023.98px) {
+    .lista-do-dia {
+        display: flex;
+        margin-top: 8px;
+    }
+    /* No telemóvel o botão "Nova publicação" flutua no canto do ecrã */
+    .btn-nova {
+        position: fixed;
+        z-index: 30;
+        right: 16px;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        height: 48px;
+        padding: 0 20px;
+        border-radius: 999px;
+        font-size: 15px;
+    }
+}
+
+/* ---------- 8. Janela do formulário ---------- */
+/* A janela é do Bootstrap (modal, modal-dialog, modal-content...). Aqui só mudamos o aspeto. */
+
+.modal {
+    --bs-modal-width: 560px;
+    --bs-modal-margin: 16px;
+    --bs-modal-padding: 24px;
+    --bs-modal-bg: #fff;
+    --bs-modal-color: var(--cinza-900);
+    --bs-modal-border-width: 0;
+    --bs-modal-border-radius: var(--raio-grande);
+    --bs-modal-inner-border-radius: var(--raio-grande);
+    --bs-modal-header-padding: 20px 24px;
+    --bs-modal-header-border-color: var(--cinza-200);
+    --bs-modal-footer-border-color: var(--cinza-200);
+    --bs-modal-footer-gap: 12px;
+}
+.fundo-modal {
+    background: rgb(13 18 54 / 48%); /* o fundo escuro por trás da janela */
+}
+.modal-content {
+    box-shadow: var(--sombra-janela);
+}
+.modal-title {
+    font: 700 22px/30px var(--letra);
+    letter-spacing: -0.01em;
+}
+.modal-body > * + * {
+    margin-top: 20px;
+}
+/* Com a janela aberta, a página por trás não se mexe */
+body:has(.fundo-modal) {
+    overflow: hidden;
+}
+
+/* Os campos do formulário, uns por baixo dos outros */
+.campos {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* Rede social: dois cartões, cada um com um botão de escolha (radio) */
+.redes-opcoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+.rede-opcao {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 72px;
+    padding: 0 16px;
+    margin: 0;
+    border: 1px solid var(--cinza-300);
+    border-radius: var(--raio-medio);
+    background: #fff;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+.rede-opcao:hover {
+    border-color: var(--cinza-400);
+}
+.rede-opcao input {
+    /* o botão de escolha verdadeiro fica invisível por cima do cartão todo (para o clique e o teclado funcionarem) */
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.rede-opcao-nome {
+    flex: 1;
+    font: 600 14px/20px var(--letra);
+}
+.rede-opcao-radio {
+    position: relative;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--borda-campo);
+    border-radius: 50%;
+    background: #fff;
+}
+.rede-opcao.selecionada {
+    background: var(--azul-50);
+    border-color: var(--azul-600);
+    box-shadow: inset 0 0 0 1px var(--azul-600);
+}
+.rede-opcao.selecionada .rede-opcao-radio {
+    border-color: var(--azul-600);
+}
+.rede-opcao.selecionada .rede-opcao-radio::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--azul-600);
+}
+.rede-opcao:has(input:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--azul-600), var(--sombra-foco);
+}
+/* Numa publicação já publicada nada se pode mudar */
+.campos:disabled .rede-opcao,
+.campos:disabled .rede-opcao input {
+    cursor: default;
+}
+.campos:disabled .rede-opcao:not(.selecionada) {
+    opacity: 0.5;
+}
+
+/* Legenda com o contador de caracteres dentro da caixa */
+.campo-texto {
+    position: relative;
+}
+.contador {
+    position: absolute;
+    right: 16px;
+    bottom: 12px;
+    pointer-events: none;
+    font: 500 12px/16px var(--letra);
+    font-variant-numeric: tabular-nums;
+    color: var(--cinza-600);
+}
+.contador.cheio {
+    color: var(--vermelho-700);
+    font-weight: 700;
+}
+
+/* Imagem: a zona para escolher o ficheiro e o cartão da imagem já escolhida */
+.rotulo-opcional {
+    font-weight: 400;
+    color: var(--cinza-600);
+}
+.zona-imagem {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 20px 24px;
+    border: 1.5px dashed var(--cinza-300);
+    border-radius: var(--raio-grande);
+    background: var(--cinza-25);
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+.zona-imagem:hover {
+    border-color: var(--azul-600);
+    background: var(--azul-50);
+}
+.zona-imagem:has(input:focus-visible) {
+    border-color: var(--azul-600);
+    box-shadow: var(--sombra-foco);
+}
+.zona-imagem-icone {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--azul-100);
+    color: var(--azul-700);
+}
+.zona-imagem-titulo {
+    font: 600 14px/22px var(--letra);
+}
+.zona-imagem-dica {
+    margin-bottom: 6px;
+    font: 400 13px/20px var(--letra);
+    color: var(--cinza-600);
+}
+.cartao-imagem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 12px;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-medio);
+    background: var(--cinza-25);
+}
+.cartao-imagem-miniatura {
+    flex: none;
+    width: 72px;
+    height: 72px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: var(--cinza-100);
+}
+.cartao-imagem-info {
+    flex: 1;
+    min-width: 140px;
+}
+.cartao-imagem-nome {
+    font: 600 14px/20px var(--letra);
+}
+.cartao-imagem-meta {
+    font: 400 13px/20px var(--letra);
+    color: var(--cinza-600);
+}
+.cartao-imagem-acoes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+.btn:has(input:focus-visible) {
+    box-shadow: var(--sombra-foco); /* "Substituir" é um label com aspeto de botão */
+}
+
+/* A nota por baixo da data e da hora */
+.dica-fuso {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font: 500 12px/16px var(--letra);
+    color: var(--cinza-600);
+}
+
+/* O aviso "já foi publicada" */
+.aviso-estado {
+    display: flex;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--e-borda);
+    border-radius: var(--raio-medio);
+    background: var(--e-fundo);
+}
+.aviso-estado-icone {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--e-texto);
+}
+.aviso-estado-titulo {
+    font: 700 14px/20px var(--letra);
+    color: var(--e-texto);
+}
+.aviso-estado-texto {
+    font: 400 14px/22px var(--letra);
+}
+.aviso-estado-texto a {
+    font-weight: 600;
+    color: var(--e-texto);
+    text-decoration: underline;
+}
+
+@media (max-width: 575.98px) {
+    .redes-opcoes {
+        grid-template-columns: 1fr; /* os dois cartões ficam um por baixo do outro */
+    }
+    .modal-footer > .btn {
+        flex: 1 1 auto; /* os botões esticam para ocupar a largura toda */
+    }
+}
+
+/* ---------- 9. Aviso em baixo ("Publicação agendada.") ---------- */
+
+.avisos {
+    position: fixed;
+    z-index: 2000;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(420px, calc(100vw - 32px));
+    pointer-events: none;
+}
+.aviso-toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: var(--raio-medio);
+    background: var(--cinza-900);
+    color: #fff;
+    box-shadow: var(--sombra-janela);
+    font: 500 14px/20px var(--letra);
+    animation: entrada-aviso 0.2s ease-out;
+}
+.aviso-toast svg {
+    flex: none;
+}
+@keyframes entrada-aviso {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@media (min-width: 1024px) {
+    .avisos {
+        left: calc(50% + 116px); /* ao centro da parte direita (a barra lateral tem 232 px) */
+    }
+}
+@media (max-width: 1023.98px) {
+    .avisos {
+        bottom: 88px; /* por cima do botão flutuante */
+    }
+}
+
+/* Quem pediu menos animações no sistema não as vê */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+}
