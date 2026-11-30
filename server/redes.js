@@ -1,17 +1,17 @@
-// PUBLICAR A SÉRIO NO INSTAGRAM E NO TIKTOK
-// Tudo o que fala diretamente com o Instagram e com o TikTok fica neste ficheiro. O resto do servidor só usa as
+// PUBLICAR A SÉRIO NO INSTAGRAM E NO YOUTUBE
+// Tudo o que fala diretamente com o Instagram e com o YouTube fica neste ficheiro. O resto do servidor só usa as
 // funções do fim (ligar a conta, ver o estado das ligações, verificar uma publicação e publicá-la).
 //
 // COMO FUNCIONA
-//   1. LIGAR A CONTA (uma vez por rede). Carregas em «Ligar» no site, entras no Instagram/TikTok e aceitas as permissões.
+//   1. LIGAR A CONTA (uma vez por rede). Carregas em «Ligar» no site, entras no Instagram/YouTube e aceitas as permissões.
 //      A rede devolve um "token" (uma chave que deixa esta app publicar em teu nome). Fica cifrado na base SQLite,
 //      associado exclusivamente à conta do utilizador que fez a ligação.
 //   2. PUBLICAR (à hora marcada). O servidor chama publicar() e a rede publica a imagem.
 //      Nenhuma das duas APIs sabe agendar: quem espera pela hora é o nosso servidor (ver o agendador no index.js).
-//   3. AS IMAGENS. O Instagram e o TikTok não recebem o ficheiro: recebem um endereço e vão buscar a imagem a esse
+//   3. OS FICHEIROS. O Instagram recebe o endereço da imagem; o YouTube recebe o upload direto do vídeo.
 //      endereço. Por isso o servidor tem de estar na internet, em HTTPS (PUBLIC_BASE_URL no .env; ver README).
 //
-// ATENÇÃO: este ficheiro ainda NÃO FOI TESTADO com o Instagram e o TikTok a sério (precisa das tuas contas). Foi escrito
+// ATENÇÃO: esta integração ainda precisa de ser testada com contas reais do Instagram e do YouTube.
 // a partir da documentação oficial e testado contra simulações feitas por mim. Se algo falhar, a mensagem de erro
 // aparece na publicação (no calendário) e no terminal do servidor.
 
@@ -25,7 +25,7 @@ if (fs.existsSync('.env')) process.loadEnvFile('.env');
 
 const env = (nome) => (process.env[nome] || '').trim();
 
-const REDES = ['Instagram', 'TikTok'];
+const REDES = ['Instagram', 'YouTube'];
 const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
 const MAX_VIDEO = 100 * 1024 * 1024;
@@ -40,7 +40,7 @@ const CHAVES = {
     segredo: env('META_APP_SECRET'),
     configId: env('INSTAGRAM_UNIFIED_CONFIG_ID'),
   },
-  TikTok: { id: env('TIKTOK_CLIENT_KEY'), segredo: env('TIKTOK_CLIENT_SECRET') },
+  YouTube: { id: env('YOUTUBE_CLIENT_ID'), segredo: env('YOUTUBE_CLIENT_SECRET') },
 };
 
 const instagramAntigo = Boolean(env('INSTAGRAM_APP_ID') || env('INSTAGRAM_APP_SECRET'));
@@ -51,15 +51,16 @@ const configurada = (rede) =>
     : Boolean(CHAVES[rede].id && CHAVES[rede].segredo);
 
 // Uma configuração parcial mantém o modo direto ativo e mostra um aviso, em vez de simular publicações.
-export const modoDireto = instagramIniciado || Boolean(CHAVES.TikTok.id || CHAVES.TikTok.segredo);
+export const modoDireto = instagramIniciado || Boolean(CHAVES.YouTube.id || CHAVES.YouTube.segredo);
 
 // Unified Login usa a Graph API da Meta.
 const GRAPH = `https://graph.facebook.com/${env('INSTAGRAM_GRAPH_VERSION') || 'v27.0'}`;
-const TIKTOK = 'https://open.tiktokapis.com';
+const YOUTUBE_OAUTH = 'https://oauth2.googleapis.com';
+const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
+const YOUTUBE_UPLOAD = 'https://www.googleapis.com/upload/youtube/v3';
 
-// TikTok: quem pode ver a publicação. Enquanto a tua app não for auditada pelo TikTok, só «SELF_ONLY» (só eu) funciona.
-const VISIBILIDADES = ['SELF_ONLY', 'FOLLOWER_OF_CREATOR', 'MUTUAL_FOLLOW_FRIENDS', 'PUBLIC_TO_EVERYONE'];
-const VISIBILIDADE_TIKTOK = VISIBILIDADES.includes(env('TIKTOK_VISIBILIDADE')) ? env('TIKTOK_VISIBILIDADE') : 'SELF_ONLY';
+const VISIBILIDADES_YOUTUBE = ['private', 'unlisted', 'public'];
+const VISIBILIDADE_YOUTUBE = VISIBILIDADES_YOUTUBE.includes(env('YOUTUBE_PRIVACY')) ? env('YOUTUBE_PRIVACY') : 'private';
 
 const agora = () => new Date().toISOString();
 const esperar = (milissegundos) => new Promise((continuar) => setTimeout(continuar, milissegundos));
@@ -102,7 +103,7 @@ async function pedir(endereco, { metodo = 'GET', consulta = {}, json, formulario
     resposta = await fetch(url, opcoes);
     texto = await resposta.text();
   } catch {
-    throw new ErroDaRede('Não consegui falar com o Instagram/TikTok. Tens internet?', { temporario: true, incerto: true });
+    throw new ErroDaRede('Não consegui falar com o Instagram/YouTube. Tens internet?', { temporario: true, incerto: true });
   }
   let dados = null;
   try {
@@ -153,58 +154,27 @@ function erroDoInstagram(resposta) {
   return new ErroDaRede(`O Instagram recusou o pedido: ${resumir(erro.error_user_msg || erro.message || resposta.texto || `erro ${resposta.status}`)}`);
 }
 
-const ERROS_TIKTOK = {
-  access_token_invalid: { texto: `No TikTok, ${LIGACAO_INVALIDA}`, autenticacao: true },
-  scope_not_authorized: { texto: 'Falta a permissão de publicação (video.publish). Volta a ligar a conta e aceita todas as permissões.', autenticacao: true },
-  rate_limit_exceeded: { texto: 'O TikTok limitou temporariamente os pedidos desta app. Tenta outra vez daqui a pouco.', temporario: true },
-  internal_error: { texto: 'O TikTok teve um erro temporário.', temporario: true, incerto: true },
-  spam_risk_too_many_posts: { texto: 'Esta conta atingiu o limite diário de publicações do TikTok. Volta a tentar amanhã.' },
-  spam_risk_too_many_pending_share: { texto: 'Esta conta atingiu o limite diário de envios do TikTok. Volta a tentar amanhã.' },
-  spam_risk_user_banned_from_posting: { texto: 'O TikTok impediu esta conta de publicar novos conteúdos.' },
-  reached_active_user_cap: { texto: 'A app TikTok atingiu a quota diária de utilizadores a publicar. Volta a tentar amanhã.' },
-  unaudited_client_can_only_post_to_private_accounts: {
-    texto: 'A tua app TikTok ainda não foi auditada pelo TikTok: só pode publicar em privado («Só eu») e a conta tem de estar privada.',
-  },
-  url_ownership_unverified: {
-    texto: 'O TikTok não confia no endereço das imagens. Verifica o prefixo PUBLIC_BASE_URL/uploads/ no portal de programadores do TikTok (ver README).',
-  },
-  privacy_level_option_mismatch: { texto: 'A visibilidade escolhida não está disponível nesta conta do TikTok. Muda o TIKTOK_VISIBILIDADE no .env.' },
-};
-
-// Motivos de falha (fail_reason) que o TikTok indica ao perguntarmos o estado da publicação.
-const FALHAS_TIKTOK = {
-  picture_size_check_failed: 'O TikTok não aceita a resolução da imagem (entre 360 e 4096 píxeis de lado).',
-  file_format_check_failed: 'O TikTok não aceita o formato do ficheiro.',
-  photo_pull_failed:
-    'O TikTok não conseguiu descarregar a imagem. O endereço tem de ser público, em HTTPS, sem redireções e de um prefixo verificado no portal do TikTok.',
-  publish_cancelled: 'A publicação foi cancelada no TikTok.',
-  auth_removed: 'A autorização da app foi removida no TikTok. Volta a ligar a conta.',
-  internal: 'O TikTok teve um erro interno ao publicar.',
-  spam_risk_too_many_posts: 'Esta conta atingiu o limite diário de publicações do TikTok. Volta a tentar amanhã.',
-  spam_risk_user_banned_from_posting: 'O TikTok impediu esta conta de publicar novos conteúdos.',
-  spam_risk_text: 'O TikTok sinalizou o texto da publicação como possível spam.',
-  spam_risk: 'O TikTok bloqueou a publicação por risco de spam.',
-};
-
-function erroDoTikTok(resposta) {
-  const erro = resposta.dados?.error && typeof resposta.dados.error === 'object' ? resposta.dados.error : {};
-  const conhecido = ERROS_TIKTOK[erro.code];
-  if (conhecido) {
-    const { texto, ...marcas } = conhecido;
-    return new ErroDaRede(texto, marcas);
+function erroDoYouTube(resposta) {
+  const erro = resposta.dados?.error;
+  const detalhes = erro?.errors?.[0];
+  const razao = detalhes?.reason || erro?.status;
+  if (resposta.status === 401 || razao === 'authError') {
+    return new ErroDaRede(`No YouTube, ${LIGACAO_INVALIDA}`, { autenticacao: true });
   }
-  if (resposta.status === 401) return new ErroDaRede(ERROS_TIKTOK.access_token_invalid.texto, { autenticacao: true });
-  if (resposta.status === 429) return new ErroDaRede(ERROS_TIKTOK.rate_limit_exceeded.texto, { temporario: true });
-  if (resposta.status >= 500) return new ErroDaRede(ERROS_TIKTOK.internal_error.texto, { temporario: true, incerto: true });
-  return new ErroDaRede(`O TikTok recusou o pedido: ${resumir(erro.message || resposta.texto || `erro ${resposta.status}`)}`);
+  if (resposta.status === 429) {
+    return new ErroDaRede('O YouTube limitou temporariamente os pedidos desta app. Tenta outra vez daqui a pouco.', { temporario: true });
+  }
+  if (resposta.status >= 500) {
+    return new ErroDaRede('O YouTube teve um erro temporário.', { temporario: true, incerto: true });
+  }
+  return new ErroDaRede(`O YouTube recusou o pedido: ${resumir(erro?.message || resposta.texto || `erro ${resposta.status}`)}`);
 }
 
-// Erros do pedido de tokens do TikTok: { error, error_description }.
-function erroDeLoginTikTok(resposta, aRenovar) {
+function erroDeLoginYouTube(resposta, aRenovar) {
   const descricao = resumir(resposta.dados?.error_description || resposta.dados?.error || resposta.texto || `erro ${resposta.status}`);
-  if (resposta.status >= 500) return new ErroDaRede('O TikTok teve um erro temporário. Tenta outra vez.', { temporario: true });
-  if (aRenovar) return new ErroDaRede(`No TikTok, a ligação já não é válida (${descricao}). Volta a ligar a conta.`, { autenticacao: true });
-  return new ErroDaRede(`O TikTok recusou o login: ${descricao}`);
+  if (resposta.status >= 500) return new ErroDaRede('O YouTube teve um erro temporário. Tenta outra vez.', { temporario: true });
+  if (aRenovar) return new ErroDaRede(`No YouTube, a ligação já não é válida (${descricao}). Volta a ligar a conta.`, { autenticacao: true });
+  return new ErroDaRede(`O YouTube recusou o login: ${descricao}`);
 }
 
 // Cada ligação pertence a uma conta da app; os tokens nunca são partilhados entre utilizadores.
@@ -246,7 +216,7 @@ function exigirConfigurada(rede) {
     if (rede === 'Instagram') {
       throw new ErroDaRede('O Instagram Unified Login precisa de META_APP_ID, META_APP_SECRET e INSTAGRAM_UNIFIED_CONFIG_ID no ficheiro .env.');
     }
-    const [id, segredo] = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'];
+    const [id, segredo] = ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET'];
     throw new ErroDaRede(`O ${rede} não está configurado: faltam ${id} e ${segredo} no ficheiro .env.`);
   }
 }
@@ -262,18 +232,23 @@ export function comecarLigacao(rede, userId) {
   for (const [antigo, pendente] of loginsPendentes) if (Date.now() - pendente.criadoEm > 15 * MINUTO) loginsPendentes.delete(antigo);
   loginsPendentes.set(state, { userId, rede, criadoEm: Date.now() });
 
-  const url = new URL(rede === 'Instagram' ? 'https://www.facebook.com/dialog/oauth' : 'https://www.tiktok.com/v2/auth/authorize/');
-  url.searchParams.set(rede === 'Instagram' ? 'client_id' : 'client_key', CHAVES[rede].id);
-  url.searchParams.set('redirect_uri', enderecoDeRetorno(rede));
-  url.searchParams.set('response_type', 'code');
+  let url;
   if (rede === 'Instagram') {
+    url = new URL('https://www.facebook.com/dialog/oauth');
+    url.searchParams.set('client_id', CHAVES.Instagram.id);
     url.searchParams.set('config_id', CHAVES.Instagram.configId);
     url.searchParams.set('display', 'popup');
     url.searchParams.set('override_default_response_type', 'true');
     url.searchParams.set('prompt', 'login');
   } else {
-    url.searchParams.set('scope', 'user.info.basic,video.publish');
+    url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.searchParams.set('client_id', CHAVES.YouTube.id);
+    url.searchParams.set('scope', 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly');
+    url.searchParams.set('access_type', 'offline');
+    url.searchParams.set('prompt', 'consent');
   }
+  url.searchParams.set('redirect_uri', enderecoDeRetorno(rede));
+  url.searchParams.set('response_type', 'code');
   url.searchParams.set('state', state);
   return url.toString();
 }
@@ -285,7 +260,7 @@ export async function terminarLigacao(rede, { code, state }, userId) {
   if (!pendente || pendente.userId !== userId || pendente.rede !== rede || Date.now() - pendente.criadoEm > 15 * MINUTO) {
     throw new ErroDaRede('O pedido de ligação expirou ou não foi feito por esta app. Carrega em «Ligar» outra vez.');
   }
-  const ligacao = rede === 'Instagram' ? await ligarInstagram(code) : await ligarTikTok(code);
+  const ligacao = rede === 'Instagram' ? await ligarInstagram(code) : await ligarYouTube(code);
   mudarLigacao(userId, rede, { ...ligacao, precisaReligar: false });
 }
 
@@ -335,50 +310,44 @@ async function ligarInstagram(codigo) {
   };
 }
 
-async function ligarTikTok(codigo) {
-  const resposta = await pedir(`${TIKTOK}/v2/oauth/token/`, {
+async function ligarYouTube(codigo) {
+  const resposta = await pedir(`${YOUTUBE_OAUTH}/token`, {
     metodo: 'POST',
     formulario: {
-      client_key: CHAVES.TikTok.id,
-      client_secret: CHAVES.TikTok.segredo,
+      client_id: CHAVES.YouTube.id,
+      client_secret: CHAVES.YouTube.segredo,
       code: codigo,
       grant_type: 'authorization_code',
-      redirect_uri: enderecoDeRetorno('TikTok'),
+      redirect_uri: enderecoDeRetorno('YouTube'),
     },
   });
-  const dados = resposta.dados;
-  if (!resposta.ok || !dados?.access_token) throw erroDeLoginTikTok(resposta, false);
-  if (!String(dados.scope || '').split(',').includes('video.publish')) {
-    throw new ErroDaRede('Falta a permissão para publicar (video.publish). Volta a ligar a conta e aceita todas as permissões pedidas.');
-  }
+  if (!resposta.ok || !resposta.dados?.access_token) throw erroDeLoginYouTube(resposta, false);
 
-  // O nome da conta vem das "opções do criador" (o TikTok obriga a pedi-las antes de publicar). Se falhar, liga-se na mesma.
-  let nome = 'Conta TikTok';
-  try {
-    const criador = await opcoesDoCriador(dados.access_token);
-    nome = criador.creator_username ? `@${criador.creator_username}` : criador.creator_nickname || nome;
-  } catch {
-    // o nome é só um extra
-  }
+  const dados = resposta.dados;
+  const canal = await pedir(`${YOUTUBE_API}/channels`, {
+    consulta: { part: 'snippet', mine: 'true' },
+    cabecalhos: { Authorization: `Bearer ${dados.access_token}` },
+  });
+  if (!canal.ok) throw erroDoYouTube(canal);
+  const item = canal.dados?.items?.[0];
+  if (!item?.id) throw new ErroDaRede('O YouTube não devolveu o canal autorizado. Liga novamente e seleciona o canal correto.');
+
   return {
-    idConta: String(dados.open_id),
-    nome,
+    idConta: String(item.id),
+    nome: item.snippet?.title || 'Canal do YouTube',
     token: dados.access_token,
     expira: depoisDe(dados.expires_in),
     tokenRenovacao: dados.refresh_token || null,
-    expiraRenovacao: dados.refresh_expires_in ? depoisDe(dados.refresh_expires_in) : null,
+    expiraRenovacao: dados.refresh_token ? '2099-01-01T00:00:00.000Z' : null,
     renovadoEm: agora(),
   };
 }
 
 export async function desligar(rede, userId) {
   const ligacao = lerLigacao(userId, rede);
-  if (rede === 'TikTok' && ligacao) {
-    // O TikTok deixa-nos cancelar o token. O Instagram não: para o cancelar, vai às definições do Instagram.
-    await pedir(`${TIKTOK}/v2/oauth/revoke/`, {
-      metodo: 'POST',
-      formulario: { client_key: CHAVES.TikTok.id, client_secret: CHAVES.TikTok.segredo, token: ligacao.token },
-    }).catch(() => {});
+  // O Instagram e o YouTube usam a revogação do Google/Meta fora desta ligação.
+  if (rede === 'YouTube' && ligacao) {
+    await pedir(`${YOUTUBE_OAUTH}/revoke`, { consulta: { token: ligacao.token }, metodo: 'POST' }).catch(() => {});
   }
   mudarLigacao(userId, rede, null);
 }
@@ -388,7 +357,7 @@ export async function desligar(rede, userId) {
 const caducou = (data) => Number.isFinite(Date.parse(data)) && Date.parse(data) < Date.now();
 
 // Os tokens Unified Login seguem a validade escolhida na configuração Meta; a configuração recomendada usa «Never».
-// TikTok: o token de acesso dura pouco; renovamos quando faltam menos de 5 minutos (e o de renovação, aos 30 dias).
+// YouTube: o token de acesso dura pouco; o refresh token permite renová-lo.
 function precisaRenovar(rede, ligacao) {
   if (rede === 'Instagram') return false;
   const faltam = Date.parse(ligacao.expira) - Date.now();
@@ -414,18 +383,22 @@ async function fazerRenovacao(rede, userId) {
   if (rede === 'Instagram') {
     throw new ErroDaRede(`No Instagram, ${LIGACAO_INVALIDA}`, { autenticacao: true });
   }
-  if (!antiga.tokenRenovacao) throw new ErroDaRede(`No TikTok, ${LIGACAO_INVALIDA}`, { autenticacao: true });
-  const resposta = await pedir(`${TIKTOK}/v2/oauth/token/`, {
+  if (!antiga.tokenRenovacao) throw new ErroDaRede(`No YouTube, ${LIGACAO_INVALIDA}`, { autenticacao: true });
+  const resposta = await pedir(`${YOUTUBE_OAUTH}/token`, {
     metodo: 'POST',
-    formulario: { client_key: CHAVES.TikTok.id, client_secret: CHAVES.TikTok.segredo, grant_type: 'refresh_token', refresh_token: antiga.tokenRenovacao },
+    formulario: {
+      client_id: CHAVES.YouTube.id,
+      client_secret: CHAVES.YouTube.segredo,
+      grant_type: 'refresh_token',
+      refresh_token: antiga.tokenRenovacao,
+    },
   });
-  if (!resposta.ok || !resposta.dados?.access_token) throw erroDeLoginTikTok(resposta, true);
-  // O TikTok devolve um token de renovação novo e deixa de aceitar o antigo: guardar o novo é obrigatório.
+  if (!resposta.ok || !resposta.dados?.access_token) throw erroDeLoginYouTube(resposta, true);
   mudancas = {
     token: resposta.dados.access_token,
     expira: depoisDe(resposta.dados.expires_in),
-    tokenRenovacao: resposta.dados.refresh_token || antiga.tokenRenovacao,
-    expiraRenovacao: resposta.dados.refresh_expires_in ? depoisDe(resposta.dados.refresh_expires_in) : antiga.expiraRenovacao,
+    tokenRenovacao: antiga.tokenRenovacao,
+    expiraRenovacao: antiga.expiraRenovacao,
     renovadoEm: agora(),
   };
 
@@ -481,17 +454,17 @@ export function estadoDasLigacoes(userId) {
 export function avisosDeConfiguracao() {
   const avisos = [];
   if (!BASE_PUBLICA) avisos.push('Falta o PUBLIC_BASE_URL no .env: sem um endereço público em HTTPS não dá para ligar contas nem publicar.');
-  else if (!BASE_PUBLICA.startsWith('https://')) avisos.push('O PUBLIC_BASE_URL devia começar por https:// (o TikTok só aceita HTTPS).');
+  else if (!BASE_PUBLICA.startsWith('https://')) avisos.push('O PUBLIC_BASE_URL devia começar por https://.');
   if (instagramAntigo && !configurada('Instagram')) {
     avisos.push('INSTAGRAM_APP_ID/INSTAGRAM_APP_SECRET são do login antigo e não funcionam com apps Meta novas. Usa META_APP_ID, META_APP_SECRET e INSTAGRAM_UNIFIED_CONFIG_ID.');
   } else if (instagramIniciado && !configurada('Instagram')) {
     avisos.push('O Instagram Unified Login precisa de META_APP_ID, META_APP_SECRET e INSTAGRAM_UNIFIED_CONFIG_ID no .env.');
   }
-  if ((CHAVES.TikTok.id || CHAVES.TikTok.segredo) && !configurada('TikTok')) {
-    avisos.push('As chaves do TikTok estão incompletas no .env (são precisas TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET).');
+  if ((CHAVES.YouTube.id || CHAVES.YouTube.segredo) && !configurada('YouTube')) {
+    avisos.push('As chaves do YouTube estão incompletas no .env (são precisas YOUTUBE_CLIENT_ID e YOUTUBE_CLIENT_SECRET).');
   }
-  if (env('TIKTOK_VISIBILIDADE') && !VISIBILIDADES.includes(env('TIKTOK_VISIBILIDADE'))) {
-    avisos.push(`TIKTOK_VISIBILIDADE inválida. Usa uma destas: ${VISIBILIDADES.join(', ')}. Por agora, usa SELF_ONLY.`);
+  if (env('YOUTUBE_PRIVACY') && !VISIBILIDADES_YOUTUBE.includes(env('YOUTUBE_PRIVACY'))) {
+    avisos.push(`YOUTUBE_PRIVACY inválida. Usa private, unlisted ou public. Por agora, usa private.`);
   }
   return avisos;
 }
@@ -569,7 +542,7 @@ export function verificarAntes(publicacao, userId) {
 export async function publicar(publicacao, userId) {
   const rede = publicacao.rede;
   try {
-    return rede === 'Instagram' ? await publicarNoInstagram(publicacao, userId) : await publicarNoTikTok(publicacao, userId);
+    return rede === 'Instagram' ? await publicarNoInstagram(publicacao, userId) : await publicarNoYouTube(publicacao, userId);
   } catch (erro) {
     if (erro.autenticacao && lerLigacao(userId, rede)) mudarLigacao(userId, rede, { precisaReligar: true }); // o site passa a mostrar «Religar»
     throw erro;
@@ -627,99 +600,59 @@ async function publicarNoInstagram(publicacao, userId) {
   return { link };
 }
 
-// Pergunta ao TikTok o que esta conta permite (visibilidades, comentários...). O TikTok obriga a fazê-lo antes de publicar.
-async function opcoesDoCriador(token) {
-  const resposta = await pedir(`${TIKTOK}/v2/post/publish/creator_info/query/`, {
-    metodo: 'POST',
-    cabecalhos: { Authorization: `Bearer ${token}` },
-    json: {},
-  });
-  if (!resposta.ok || (resposta.dados?.error?.code ?? 'ok') !== 'ok') throw erroDoTikTok(resposta);
-  return resposta.dados?.data || {};
-}
-
-async function publicarNoTikTok(publicacao, userId) {
-  const ligacao = await ligacaoAtual(userId, 'TikTok');
-
-  // Um pedido à API do TikTok: leva sempre o token. Devolve o campo "data" da resposta (e o texto, para os ids grandes).
-  async function chamar(caminho, corpo) {
-    const resposta = await pedir(TIKTOK + caminho, { metodo: 'POST', cabecalhos: { Authorization: `Bearer ${ligacao.token}` }, json: corpo });
-    if (!resposta.ok || (resposta.dados?.error?.code ?? 'ok') !== 'ok') throw erroDoTikTok(resposta);
-    return { dados: resposta.dados?.data || {}, texto: resposta.texto };
+async function publicarNoYouTube(publicacao, userId) {
+  if (publicacao.tipoMidia !== 'video') {
+    throw new ErroDaRede('O YouTube publica vídeos: seleciona um ficheiro MP4.');
   }
 
-  // 1. O que esta conta permite? Só se pode usar uma visibilidade que a conta ofereça.
-  const criador = await opcoesDoCriador(ligacao.token);
-  if (!(criador.privacy_level_options || []).includes(VISIBILIDADE_TIKTOK)) {
-    throw new ErroDaRede(
-      `Esta conta do TikTok não permite a visibilidade ${VISIBILIDADE_TIKTOK}. Permite: ${(criador.privacy_level_options || []).join(', ') || 'nenhuma'}. Muda o TIKTOK_VISIBILIDADE no .env.`,
-    );
-  }
-
-  const video = publicacao.tipoMidia === 'video';
-  // 2. Pede a publicação: o TikTok vai buscar o ficheiro ao nosso endereço (que tem de estar verificado no portal).
-  const primeiraLinha = publicacao.legenda.split('\n')[0].trim();
-  const postInfo = video
-    ? {
-        title: publicacao.legenda.slice(0, 2200),
-        privacy_level: VISIBILIDADE_TIKTOK,
-        disable_comment: Boolean(criador.comment_disabled),
-        disable_duet: Boolean(criador.duet_disabled),
-        disable_stitch: Boolean(criador.stitch_disabled),
-        brand_content_toggle: Boolean(publicacao.parceriaPaga),
-        brand_organic_toggle: Boolean(publicacao.promoveMarca),
-      }
-    : {
-        ...(primeiraLinha ? { title: primeiraLinha.slice(0, 90) } : {}),
-        description: publicacao.legenda.slice(0, 4000),
-        privacy_level: VISIBILIDADE_TIKTOK,
-        disable_comment: Boolean(criador.comment_disabled),
-        auto_add_music: true,
-      };
-  const endpoint = video ? '/v2/post/publish/video/init/' : '/v2/post/publish/content/init/';
-  const pedidoPublicacao = video
-    ? { post_info: postInfo, source_info: { source: 'PULL_FROM_URL', video_url: BASE_PUBLICA + publicacao.imagem } }
-    : {
-        post_info: postInfo,
-        source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: [BASE_PUBLICA + publicacao.imagem] },
-        post_mode: 'DIRECT_POST',
-        media_type: 'PHOTO',
-      };
-  let idPublicacao;
+  const ligacao = await ligacaoAtual(userId, 'YouTube');
+  const nomeFicheiro = path.basename(publicacao.imagem);
+  let ficheiro;
   try {
-    const iniciada = await chamar(endpoint, pedidoPublicacao);
-    idPublicacao = iniciada.dados.publish_id;
-  } catch (erro) {
-    if (erro.incerto) throw new ErroDaRede('Não recebi resposta do TikTok ao publicar. A publicação pode ter saído: confirma no TikTok antes de agendares outra vez.');
-    throw erro;
+    ficheiro = fs.readFileSync(path.join(import.meta.dirname, 'uploads', nomeFicheiro));
+  } catch {
+    throw new ErroDaRede('Não encontrei o vídeo no servidor. Junta-o outra vez.');
   }
-  if (!idPublicacao) throw new ErroDaRede('Resposta inesperada do TikTok ao preparar a publicação.', { temporario: true });
 
-  // 3. Pergunta ao TikTok como vai a publicação, até terminar (a publicação já foi pedida: nunca se repete o pedido).
-  let falhasSeguidas = 0;
-  for (const espera of [2000, 3000, 5000, 8000, 12000, 15000, 15000, 15000, 0]) {
-    try {
-      const { dados, texto } = await chamar('/v2/post/publish/status/fetch/', { publish_id: idPublicacao });
-      falhasSeguidas = 0;
-      if (dados.status === 'PUBLISH_COMPLETE') {
-        // Os ids das publicações têm 19 dígitos: lemo-los do texto, porque um número de JavaScript perderia precisão.
-        const id = /"publicaly_available_post_id"\s*:\s*\[\s*"?(\d+)"?/.exec(texto)?.[1];
-        const utilizador = ligacao.nome.startsWith('@') ? ligacao.nome : null;
-        return { link: id && utilizador ? `https://www.tiktok.com/${utilizador}/${video ? 'video' : 'photo'}/${id}` : null };
-      }
-      if (dados.status === 'FAILED') {
-        throw new ErroDaRede(FALHAS_TIKTOK[dados.fail_reason] || `O TikTok não conseguiu publicar (${dados.fail_reason || 'motivo desconhecido'}).`);
-      }
-      if (dados.status === 'SEND_TO_USER_INBOX') {
-        throw new ErroDaRede('O TikTok guardou a publicação na tua caixa de entrada em vez de a publicar. Termina-a na app do TikTok.');
-      }
-    } catch (erro) {
-      if (!erro.temporario || ++falhasSeguidas >= 3) {
-        if (erro.temporario) throw new ErroDaRede('Perdi a ligação ao TikTok enquanto a publicação era processada. Confirma no TikTok se saiu antes de agendares outra vez.');
-        throw erro;
-      }
-    }
-    await esperar(espera);
+  const titulo = publicacao.legenda.split('\n')[0].trim().slice(0, 100) || 'Vídeo agendado';
+  const iniciar = await fetch(`${YOUTUBE_UPLOAD}/v3/videos?uploadType=resumable&part=snippet,status`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${ligacao.token}`,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': 'video/mp4',
+      'X-Upload-Content-Length': String(ficheiro.length),
+    },
+    body: JSON.stringify({
+      snippet: { title: titulo, description: publicacao.legenda.slice(0, 5000) },
+      status: { privacyStatus: VISIBILIDADE_YOUTUBE, selfDeclaredMadeForKids: false },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!iniciar.ok) {
+    const dados = await iniciar.json().catch(() => null);
+    throw erroDoYouTube({ status: iniciar.status, ok: iniciar.ok, dados, texto: await iniciar.text().catch(() => '') });
   }
-  throw new ErroDaRede('O TikTok ainda está a processar a publicação. Confirma na app do TikTok se saiu antes de agendares outra vez.');
+
+  const enderecoUpload = iniciar.headers.get('location');
+  if (!enderecoUpload) throw new ErroDaRede('O YouTube não devolveu o endereço de upload do vídeo.');
+
+  let enviada;
+  try {
+    enviada = await fetch(enderecoUpload, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(ficheiro.length) },
+      body: ficheiro,
+      signal: AbortSignal.timeout(10 * 60_000),
+    });
+  } catch {
+    throw new ErroDaRede('Não consegui enviar o vídeo para o YouTube. Tenta novamente.', { temporario: true, incerto: true });
+  }
+
+  const dados = await enviada.json().catch(() => null);
+  if (!enviada.ok) throw erroDoYouTube({ status: enviada.status, ok: enviada.ok, dados, texto: '' });
+  const id = dados?.id;
+  if (!id) throw new ErroDaRede('O YouTube confirmou o upload, mas não devolveu o ID do vídeo.', { incerto: true });
+  return { link: `https://www.youtube.com/watch?v=${id}` };
 }

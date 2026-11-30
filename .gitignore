@@ -5,5 +5,5 @@ dist
 server/data
 server/uploads
 
-# As chaves (Instagram, TikTok, Swonkie) e a palavra-passe: nunca ir para o Git!
+# Chaves, tokens e palavras-passe: nunca ir para o Git.
 .env

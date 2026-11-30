@@ -1,10 +1,3 @@
-// O ficheiro principal do site. É ele que:
-//   - guarda a lista de publicações e o mês que se está a ver (com useState)
-//   - fala com o servidor para ver, criar, editar e eliminar publicações (com fetch)
-//   - desenha a barra lateral, o cabeçalho, o calendário e o formulário
-//
-// O desenho (cores, tamanhos, posições) está todo no App.css.
-
 import { useEffect, useState } from 'react';
 import './App.css';
 import AuthPage from './AuthPage';
@@ -12,7 +5,7 @@ import Calendario from './Calendario';
 import Formulario from './Formulario';
 import { Icone, SeloRede, EstadoChip, Logo, FUSO } from './Pecas';
 
-const REDES = ['Instagram', 'TikTok'];
+const REDES = ['Instagram', 'YouTube'];
 const FILTROS = ['Todas', ...REDES];
 const SEM_SERVIDOR = 'Não consegui falar com o servidor. Está a correr?';
 const MAX_IMAGEM = 8 * 1024 * 1024; // 8 MB (o mesmo limite do servidor)
@@ -31,7 +24,7 @@ function eDesteMes(data) {
     return data.getFullYear() === agora.getFullYear() && data.getMonth() === agora.getMonth();
 }
 
-// No modo direto, o Instagram só aceita imagens JPEG (e o TikTok também as aceita). Esta função converte a imagem
+// No modo direto, o Instagram só aceita imagens JPEG. Esta função converte a imagem
 // escolhida para JPEG, com 1440 píxeis de largura no máximo (o que o Instagram usa), e confere as regras do Instagram.
 async function paraJpeg(ficheiro, rede) {
     let imagem;
@@ -96,10 +89,10 @@ function App() {
 
     const [mes, setMes] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1)); // o dia 1 do mês que se vê
     const [diaSelecionado, setDiaSelecionado] = useState(hoje);
-    const [filtro, setFiltro] = useState('Todas'); // 'Todas', 'Instagram' ou 'TikTok'
+    const [filtro, setFiltro] = useState('Todas'); // 'Todas', 'Instagram' ou 'YouTube'
     const [publicacoes, setPublicacoes] = useState([]);
     const [modo, setModo] = useState(null); // 'demonstracao' ou 'direto'
-    const [contas, setContas] = useState(null); // só no modo direto: o estado da ligação ao Instagram e ao TikTok
+    const [contas, setContas] = useState(null); // só no modo direto: o estado da ligação ao Instagram e ao YouTube
     const [avisosDoModo, setAvisosDoModo] = useState([]); // só no modo direto: o que falta no ficheiro .env
     const [utilizador, setUtilizador] = useState(null);
     const [aVerificarSessao, setAVerificarSessao] = useState(true);
@@ -226,7 +219,7 @@ function App() {
         }
     }
 
-    // Depois de ligar (ou tentar ligar) uma conta, o Instagram/TikTok traz-nos de volta ao site com o resultado no
+    // Depois de ligar (ou tentar ligar) uma conta, o Instagram/YouTube traz-nos de volta ao site com o resultado no
     // endereço, por exemplo /?ligacao=ok&rede=Instagram. Mostramos um aviso e limpamos o endereço.
     useEffect(() => {
         const parametros = new URLSearchParams(window.location.search);
@@ -324,7 +317,7 @@ function App() {
         setFormulario(null);
     }
 
-    // Liga uma conta: o botão «Ligar» é um link para o servidor, que leva o browser ao Instagram/TikTok (ver server/index.js).
+    // Liga uma conta: o botão «Ligar» leva o browser ao Instagram/YouTube (ver server/index.js).
     // Desligar: pede confirmação (avisando das publicações agendadas que vão falhar) e depois pede ao servidor.
     async function desligarConta(rede) {
         const agendadas = publicacoes.filter((p) => p.rede === rede && p.estado === 'agendada').length;
@@ -499,9 +492,9 @@ function App() {
                             <div className="aviso-demo">
                                 <Icone nome="brilho" tamanho={16} />
                                 <div>
-                                    {modo === 'demonstracao' && <p>Modo de demonstração (Instagram e TikTok): as publicações são simuladas e nada sai para as redes.</p>}
+                                    {modo === 'demonstracao' && <p>Modo de demonstração (Instagram e YouTube): as publicações são simuladas e nada sai para as redes.</p>}
                                     {modo === 'direto' && (
-                                        <p>Modo direto: à hora marcada, o servidor publica a sério no Instagram e no TikTok. O servidor tem de estar ligado nessa hora.</p>
+                                        <p>Modo direto: à hora marcada, o servidor publica a sério no Instagram e no YouTube. O servidor tem de estar ligado nessa hora.</p>
                                     )}
                                     {avisosDoModo.map((texto) => (
                                         <p key={texto}>Atenção: {texto}</p>
@@ -510,7 +503,7 @@ function App() {
                             </div>
                         )}
 
-                        {/* As contas do Instagram e do TikTok (só no modo direto) */}
+                        {/* As contas do Instagram e do YouTube (só no modo direto) */}
                         {modo === 'direto' && contas && (
                             <div className="contas">
                                 {REDES.map((rede) => {

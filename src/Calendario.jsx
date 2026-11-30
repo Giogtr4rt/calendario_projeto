@@ -1,9 +1,3 @@
-// O calendário do mês.
-//   No ecrã grande: uma grelha de 7 colunas (segunda a domingo) e 6 linhas. Cada publicação aparece
-//   no dia certo, numa etiqueta com a rede, a hora, o texto e o estado.
-//   No telemóvel: cada dia mostra só bolinhas (uma por publicação) e, por baixo da grelha, aparece
-//   a lista do dia escolhido. Quem decide o que se vê em cada caso é só o CSS (App.css).
-
 import { Icone, SeloRede, EstadoChip, ESTADOS } from './Pecas';
 
 const DIAS_DA_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];

@@ -6,7 +6,7 @@
 //  - Em produção (Docker), este servidor também mostra o site (a pasta dist, criada por npm run build).
 //
 // DOIS MODOS:
-//   direto        há chaves do Instagram e/ou do TikTok -> cada pessoa liga a sua própria conta
+//   direto        há chaves do Instagram e/ou do YouTube -> cada pessoa liga a sua própria conta
 //   demonstração  não há chaves                         -> nada é publicado, apenas se guarda o calendário
 //
 // Pedidos que o servidor percebe:
@@ -16,7 +16,7 @@
 //   PUT    /api/publicacoes/:id             -> edita uma publicação
 //   DELETE /api/publicacoes/:id             -> elimina uma publicação
 //   POST   /api/imagens                     -> recebe uma imagem e devolve o endereço dela
-//   GET    /api/connections/:rede/start     -> (modo direto) leva o browser ao Instagram/TikTok para ligar a conta
+//   GET    /api/connections/:rede/start     -> (modo direto) leva o browser ao Instagram/YouTube para ligar a conta
 //   GET    /api/connections/:rede/callback  -> (modo direto) é para aqui que a rede traz o browser de volta
 //   DELETE /api/connections/:rede           -> (modo direto) desliga a conta
 
@@ -43,7 +43,7 @@ app.use((_req, res, next) => {
 });
 const PORT = process.env.PORT || 3000;
 
-// Cada pessoa liga as suas próprias contas; o modo Swonkie com perfil partilhado não é usado.
+// Cada pessoa liga as suas próprias contas.
 const modo = redes.modoDireto ? 'direto' : 'demonstracao';
 
 // Onde ficam as coisas (import.meta.dirname = a pasta onde está este ficheiro)
@@ -53,8 +53,8 @@ const pastaSite = path.join(import.meta.dirname, '..', 'dist');
 fs.mkdirSync(pastaImagens, { recursive: true });
 fs.chmodSync(pastaImagens, 0o700);
 
-const REDES = ['Instagram', 'TikTok'];
-const MAX_LEGENDA = 2200; // limite do Instagram e do TikTok
+const REDES = ['Instagram', 'YouTube'];
+const MAX_LEGENDA = 2200;
 const MAX_IMAGEM = 8 * 1024 * 1024;
 const MAX_VIDEO = 100 * 1024 * 1024;
 const TIPOS_FICHEIRO = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4' };
@@ -70,7 +70,7 @@ function comEstadoAtual(publicacao) {
 
 // Confirma os dados que vêm do site. Devolve uma mensagem de erro, ou null se estiver tudo bem.
 function validar(dados) {
-  if (!dados || !REDES.includes(dados.rede)) return 'Escolhe a rede: Instagram ou TikTok.';
+  if (!dados || !REDES.includes(dados.rede)) return 'Escolhe a rede: Instagram ou YouTube.';
   if (typeof dados.legenda !== 'string' || dados.legenda.trim() === '') return 'Escreve uma legenda.';
   if (dados.legenda.length > MAX_LEGENDA) return `A legenda pode ter no máximo ${MAX_LEGENDA} caracteres.`;
   if (Number.isNaN(Date.parse(dados.dataHora))) return 'Escolhe uma data e uma hora válidas.';
@@ -256,7 +256,7 @@ app.post('/api/publicacoes', (req, res) => {
   };
 
   if (modo === 'direto') {
-    // O Instagram e o TikTok têm regras (imagem JPEG, conta ligada...): melhor saber já do que à hora de publicar.
+    // O Instagram e o YouTube têm regras (ficheiro, conta ligada...): melhor saber já do que à hora de publicar.
     const problema = redes.verificarAntes(nova, req.utilizador.id);
     if (problema) return res.status(400).json({ erro: problema });
   }
@@ -335,13 +335,13 @@ app.post('/api/imagens', express.raw({ type: Object.keys(TIPOS_FICHEIRO), limit:
   res.status(201).json({ url: `/uploads/${nome}`, tipoMidia: extensao === '.mp4' ? 'video' : 'imagem' });
 });
 
-// ---------- 5. Ligar as contas do Instagram e do TikTok (só no modo direto) ----------
-// O fluxo: o site leva o browser a /start -> o servidor manda-o para o Instagram/TikTok -> a pessoa aceita ->
+// ---------- 5. Ligar as contas do Instagram e do YouTube (só no modo direto) ----------
+// O fluxo: o site leva o browser a /start -> o servidor manda-o para o Instagram/YouTube -> a pessoa aceita ->
 // a rede traz o browser de volta a /callback com um código -> o servidor troca-o por tokens e volta ao site.
-// Estes dois endereços de retorno (PUBLIC_BASE_URL + /api/connections/instagram/callback, e o do tiktok) são os que
+// Estes dois endereços de retorno (PUBLIC_BASE_URL + /api/connections/instagram/callback, e o do youtube) são os que
 // registas no painel de programadores de cada rede (ver README).
 
-const REDE_DO_ENDERECO = { instagram: 'Instagram', tiktok: 'TikTok' };
+const REDE_DO_ENDERECO = { instagram: 'Instagram', youtube: 'YouTube' };
 
 if (modo === 'direto') {
   // Volta ao site com o resultado, que o site mostra num aviso (por exemplo /?ligacao=ok&rede=Instagram).
@@ -382,6 +382,7 @@ if (modo === 'direto') {
 // ---------- 6. Imagens e site ----------
 
 app.use('/uploads', express.static(pastaImagens)); // mostra as imagens guardadas
+app.get(['/termos', '/privacidade'], (_req, res) => res.sendFile(path.join(pastaSite, 'index.html')));
 app.use(express.static(pastaSite)); // mostra o site (só existe depois de "npm run build")
 
 app.use((erro, _req, res, next) => {
@@ -390,7 +391,7 @@ app.use((erro, _req, res, next) => {
 });
 
 // ---------- 7. Publicar à hora marcada (só no modo direto) ----------
-// O Instagram e o TikTok não sabem agendar. Por isso o servidor vê de 30 em 30 segundos se alguma publicação já chegou
+// O Instagram e o YouTube não sabem agendar. Por isso o servidor vê de 30 em 30 segundos se alguma publicação já chegou
 // à hora e, se sim, publica-a. Os estados por onde uma publicação passa:
 //   agendada -> a-publicar -> publicada     deu certo
 //                          -> erro          a rede recusou (ou não se sabe se saiu): a mensagem diz o que fazer
@@ -457,7 +458,7 @@ app.listen(PORT, (erro) => {
   console.log(`Servidor a correr em http://localhost:${PORT}`);
 
   if (modo === 'direto') {
-    console.log('Modo direto: as publicações vão para o Instagram/TikTok a sério, à hora marcada.');
+    console.log('Modo direto: as publicações vão para o Instagram/YouTube a sério, à hora marcada.');
     for (const aviso of redes.avisosDeConfiguracao()) console.warn(`Aviso: ${aviso}`);
 
     // Uma publicação que ficou "a-publicar" é de quando o servidor foi desligado a meio: não se sabe se saiu.

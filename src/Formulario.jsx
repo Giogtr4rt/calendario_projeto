@@ -1,13 +1,8 @@
-// O formulário (numa janela do Bootstrap) para criar, editar ou ver uma publicação.
-//   publicacao = null  -> criar uma publicação nova (dataInicial = o dia escolhido no calendário)
-//   publicacao = {...} -> editar (ou só ver, se já estiver publicada ou a ser publicada)
-//   modo               -> 'demonstracao', 'swonkie' ou 'direto' (nos dois últimos, as publicações têm de ter imagem)
-
 import { useEffect, useState } from 'react';
 import { Icone, SeloRede, FUSO } from './Pecas';
 
-const MAX_LEGENDA = 2200; // limite do Instagram e do TikTok
-const REDES = ['Instagram', 'TikTok'];
+const MAX_LEGENDA = 2200;
+const REDES = ['Instagram', 'YouTube'];
 const TIPOS_DE_FICHEIRO = 'image/jpeg,image/png,image/webp,video/mp4';
 
 const dois = (numero) => String(numero).padStart(2, '0'); // 5 -> "05"
@@ -44,7 +39,7 @@ function proximaHora() {
 }
 
 function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEnviarImagem, aoFechar }) {
-    const imagemObrigatoria = modo === 'swonkie' || modo === 'direto';
+    const imagemObrigatoria = modo === 'direto';
     // Uma publicação já publicada, ou que está a ser enviada neste momento, só se pode ver.
     const somenteLeitura = publicacao?.estado === 'publicada' || publicacao?.estado === 'a-publicar';
     const comErro = publicacao?.estado === 'erro';
@@ -280,28 +275,6 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                             <span className="btn btn-outline-secondary">Escolher ficheiro</span>
                                         </label>
                                     )}
-                                </div>
-                            )}
-
-                            {formData.rede === 'TikTok' && formData.tipoMidia === 'video' && (
-                                <div className="divulgacao-tiktok">
-                                    <div className="form-label">Divulgação no TikTok</div>
-                                    <label>
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.promoveMarca}
-                                            onChange={(e) => setFormData({ ...formData, promoveMarca: e.target.checked })}
-                                        />
-                                        Este vídeo promove a minha própria marca
-                                    </label>
-                                    <label>
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.parceriaPaga}
-                                            onChange={(e) => setFormData({ ...formData, parceriaPaga: e.target.checked })}
-                                        />
-                                        Este vídeo é uma parceria paga
-                                    </label>
                                 </div>
                             )}
 

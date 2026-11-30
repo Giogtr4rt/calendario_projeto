@@ -69,10 +69,9 @@ test('a API isola calendários e só autoriza recursos do próprio utilizador', 
             INSTAGRAM_UNIFIED_CONFIG_ID: '',
             INSTAGRAM_APP_ID: '',
             INSTAGRAM_APP_SECRET: '',
-            TIKTOK_CLIENT_KEY: '',
-            TIKTOK_CLIENT_SECRET: '',
-            SWONKIE_API_ID: '',
-            SWONKIE_API_KEY: '',
+            YOUTUBE_CLIENT_ID: '',
+            YOUTUBE_CLIENT_SECRET: '',
+
         },
         stdio: 'ignore',
     });

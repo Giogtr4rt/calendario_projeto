@@ -186,7 +186,7 @@ function AuthPage({ googleAtivo, registoAtivo, verificacaoEmailObrigatoria, conf
                     <p className="nota-autenticacao">Acesso privado ao teu planeador. Não partilhes os teus dados de acesso.</p>
                 </div>
 
-                <footer className="rodape-autenticacao">Social Planner · Planeia com intenção.</footer>
+                    <footer className="rodape-autenticacao">Social Planner · Planeia com intenção.</footer>
             </section>
 
             <aside className="apresentacao-autenticacao">
