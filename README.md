@@ -2,29 +2,29 @@
 
 Calendário simples para agendar publicações no Instagram e no TikTok. Feito para o desafio da Swonkie.
 
-Tecnologias (as mesmas do REACTAPP1): **React + Vite + Bootstrap** no site e **Node.js + Express** no servidor.
-Sem base de dados: as publicações ficam num ficheiro JSON e as imagens numa pasta.
+Tecnologias: **React + Vite + Bootstrap** no site e **Node.js + Express + SQLite** no servidor.
+Cada conta tem o seu calendário e as suas ligações sociais, separados dos restantes utilizadores.
 
-## Os três modos
+## Os dois modos
 
-O servidor escolhe o modo sozinho, conforme as chaves que existirem no ficheiro `.env`:
+O servidor escolhe o modo sozinho, conforme as chaves do Instagram/TikTok no `.env`:
 
 | Modo | Quando | O que faz |
 |---|---|---|
-| **Demonstração** | sem chaves | Nada sai para as redes. À hora marcada, a publicação passa a «Publicada» a fingir. Bom para ver como funciona. |
+| **Demonstração** | sem chaves | Nada sai para as redes. À hora marcada, a publicação passa a «Simulada»; nunca é apresentada como publicada de verdade. |
 | **Direto** | chaves do Instagram e/ou do TikTok | **Publica a sério**, com as tuas contas, à hora marcada. É o que o desafio pede. Ver [Publicar a sério](#publicar-a-sério-modo-direto). |
-| **Swonkie** | só chaves da Swonkie | Agenda na Swonkie, que publica por ti. Alternativa (ver [no fim](#alternativa-ligar-à-swonkie-ainda-não-testado)). |
-
-Se houver chaves do Instagram/TikTok **e** da Swonkie, ganha o modo direto (o terminal avisa que as da Swonkie são ignoradas).
+As contas do Instagram e do TikTok são ligadas individualmente por cada utilizador. A integração antiga de perfil Swonkie partilhado não está ativa no modo multiutilizador.
 
 > **Aviso honesto:** o modo direto foi escrito a partir da documentação oficial do Instagram e do TikTok e testado contra
 > simulações feitas por mim (as respostas das duas redes, imitadas). **Nunca foi testado com as redes a sério**, porque
 > isso precisa das tuas contas e das tuas chaves. Faz primeiro o [teste de 5 minutos](#passo-7-o-primeiro-teste).
 > Se algo falhar, a mensagem de erro aparece na publicação (no calendário) e no terminal do servidor.
 
-## Como correr (modo demonstração)
+## Como correr
 
-Precisas do [Node.js](https://nodejs.org) 20.19 ou mais recente (o Vite 8 pede isso).
+Precisas do [Node.js](https://nodejs.org) 22.13 ou mais recente (a app usa SQLite integrado no Node).
+
+Para permitir registos com confirmação, configura o envio SMTP no `.env` (exemplo em [Configurar email e domínio](#configurar-email-e-domínio)). Sem SMTP, o servidor mantém login e calendário protegidos, mas não aceita novos registos por email. Sem credenciais OAuth do Instagram/TikTok, o calendário fica em modo de demonstração e não publica nada.
 
 Na pasta do projeto, **uma vez**:
 
@@ -38,7 +38,7 @@ Depois abre **dois terminais** (os dois na pasta do projeto):
 |---|---|
 | `npm run servidor` | `npm run dev` |
 
-Abre http://localhost:5173 no browser. Na primeira vez aparecem 9 publicações de demonstração.
+Abre http://localhost:5173 no browser. Cada pessoa cria uma conta, confirma o email e define a sua palavra-passe. O calendário começa vazio.
 
 **Versão final, sem o Vite:**
 
@@ -52,6 +52,29 @@ O `npm run build` cria a pasta `dist` com o site pronto e o servidor passa a mos
 O `npm install` cria a pasta `node_modules` e o ficheiro `package-lock.json`. São automáticos: não mexas neles
 (guarda o `package-lock.json` no Git, a pasta `node_modules` não).
 
+## Configurar email e domínio
+
+O registo público exige um serviço SMTP para enviar o link de confirmação. Copia estes valores para o `.env` e substitui-os pelos dados do teu fornecedor de email:
+
+```
+APP_URL=http://localhost:5173
+EMAIL_VERIFICATION_REQUIRED=true
+SMTP_HOST=smtp.exemplo.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=utilizador-smtp
+SMTP_PASSWORD=palavra-passe-smtp
+MAIL_FROM=noreply@teudominio.com
+```
+
+Em produção, `APP_URL` tem de ser o endereço HTTPS público do site (por exemplo `https://teudominio.com`). Configura também o domínio e os registos DNS exigidos pelo fornecedor SMTP para que os emails não sejam rejeitados. Não publiques as credenciais SMTP.
+
+Por padrão, é obrigatório confirmar o email. Para criar contas imediatamente com email e palavra-passe, sem enviar confirmação, define `EMAIL_VERIFICATION_REQUIRED=false`. Nesse modo não precisas de SMTP para registar utilizadores, mas endereços escritos incorretamente não poderão receber mensagens; mantém HTTPS e limites de tentativas ativos. A palavra-passe da conta continua a ter pelo menos 16 caracteres e deve ser diferente da palavra-passe do email.
+
+Se o Node estiver atrás de um proxy inverso, define `TRUST_PROXY` com o número exato de proxies confiáveis (por exemplo `1` para um proxy). Não configures confiança em cabeçalhos encaminhados se o servidor puder ser acedido diretamente pela internet.
+
+Os tokens sociais são cifrados. A app cria e guarda uma chave local em `server/data/.social-token-key`; mantém esse ficheiro junto da base de dados e inclui ambos nas cópias de segurança. Opcionalmente, define `DATA_ENCRYPTION_KEY` com uma chave própria gerada por `openssl rand -base64 32`; se a definires, guarda-a fora da base de dados. Perder ou trocar a chave impede a leitura das ligações sociais guardadas.
+
 ## Publicar a sério (modo direto)
 
 ### O que precisas
@@ -59,7 +82,7 @@ O `npm install` cria a pasta `node_modules` e o ficheiro `package-lock.json`. S�
 1. Uma conta **profissional** do Instagram (Empresa ou Criador). Uma conta pessoal não serve para a API.
 2. Uma conta do TikTok.
 3. Uma conta de programador na Meta ([developers.facebook.com](https://developers.facebook.com)) e no TikTok ([developers.tiktok.com](https://developers.tiktok.com)). É grátis. Vais criar uma «app» em cada uma (é só o nome que a rede dá à tua ligação).
-4. Um **endereço público em HTTPS** que aponte para o servidor no teu computador. O Instagram e o TikTok **não recebem a imagem**: recebem um endereço e vão buscá-la lá. E depois de aceitares o login, também é para esse endereço que eles te mandam de volta. Para isto usa-se um «túnel», por exemplo o [ngrok](https://ngrok.com) (grátis).
+4. Um **endereço público em HTTPS** que aponte para o servidor no teu computador. O Instagram e o TikTok recebem um endereço público para descarregar a imagem ou o vídeo. Para isto usa-se um «túnel», por exemplo o [ngrok](https://ngrok.com) (grátis).
 
 ### Passo 1: o endereço público (ngrok)
 
@@ -80,17 +103,31 @@ Na pasta do projeto (ao lado do `package.json`) cria um ficheiro chamado `.env`,
 
 ```
 PUBLIC_BASE_URL=https://o-teu-nome.ngrok-free.app
-PALAVRA_PASSE=escolhe-uma-palavra-passe-comprida
+APP_URL=https://o-teu-nome.ngrok-free.app
+SMTP_HOST=smtp.exemplo.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=utilizador-smtp
+SMTP_PASSWORD=palavra-passe-smtp
+MAIL_FROM=noreply@teudominio.com
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI=https://o-teu-nome.ngrok-free.app/api/auth/google/callback
 
-INSTAGRAM_APP_ID=...
-INSTAGRAM_APP_SECRET=...
+META_APP_ID=...
+META_APP_SECRET=...
+INSTAGRAM_UNIFIED_CONFIG_ID=...
 
 TIKTOK_CLIENT_KEY=...
 TIKTOK_CLIENT_SECRET=...
 ```
 
 - `PUBLIC_BASE_URL`: o endereço do passo 1, **sem** a barra no fim.
-- `PALAVRA_PASSE`: obrigatória no modo direto (o servidor fica na internet; sem ela, o servidor nem arranca). Ver [Segurança](#segurança).
+- `APP_URL`: endereço público HTTPS do site; em desenvolvimento local usa `http://localhost:5173`.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM`: necessários para enviar confirmações e abrir registos por email. Usa `SMTP_SECURE=true` se o teu fornecedor exigir TLS direto (normalmente porta 465).
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`: opcionais; ativam o acesso Google e permitem criar uma conta com email verificado pelo Google. Em desenvolvimento, o callback costuma ser `http://localhost:3000/api/auth/google/callback`; em produção regista exatamente o endereço HTTPS público terminado em `/api/auth/google/callback`.
+- `DATA_ENCRYPTION_KEY`: opcional; se não for fornecida, a app cria a chave em `server/data/.social-token-key`.
+- `META_APP_ID`, `META_APP_SECRET` e `INSTAGRAM_UNIFIED_CONFIG_ID`: necessários para o Instagram Unified Login. O ID e o segredo são os da app Meta em **App settings → Basic**, não as credenciais antigas do Instagram Login.
 - As chaves vêm dos passos 3 e 4. Podes começar só com uma das redes: a outra aparece como «Faltam as chaves no ficheiro .env».
 - Opcionais: `TIKTOK_VISIBILIDADE` (por defeito `SELF_ONLY`, só tu vês; as outras, `FOLLOWER_OF_CREATOR`, `MUTUAL_FOLLOW_FRIENDS` e `PUBLIC_TO_EVERYONE`, só funcionam depois de o TikTok auditar a app) e `INSTAGRAM_GRAPH_VERSION` (por defeito `v27.0`; só muda se a Meta tirar essa versão do ar).
 
@@ -100,15 +137,15 @@ O `.env` tem segredos: nunca o partilhes nem o ponhas no Git (já está no `.git
 
 Os menus da Meta mudam muitas vezes, por isso confia mais nos **valores** do que nos nomes exatos dos botões.
 
-1. Em [developers.facebook.com](https://developers.facebook.com) → **My Apps** → **Create App**. Tipo: **Business** (se perguntar o caso de uso, escolhe «Outro»).
-2. Adiciona o produto **Instagram** e abre **API setup with Instagram login** (configuração da API com início de sessão no Instagram).
-3. Copia o **Instagram app ID** e o **Instagram app secret** para o `.env` (`INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`).
-   Atenção: são os do Instagram, **não** o «App ID» da Meta que aparece no topo.
-4. Em **Business login settings**, nos **Valid OAuth redirect URIs**, escreve (com o teu endereço):
+1. Em [developers.facebook.com](https://developers.facebook.com), cria/abre uma app Meta do tipo **Business** e usa o caso de uso **Manage messaging & content on Instagram**. A app tem de pertencer a um portfólio comercial.
+2. Em **Instagram API → API setup with Unified Login**, seleciona **Create new configuration**. A configuração tem de pedir uma conta Instagram e as permissões `instagram_basic` e `instagram_content_publish`. Para este servidor, escolhe o token de sistema (SUAT) com validade **Never**.
+3. Usa **Use this configuration**. Regista como Redirect URL o endereço exato:
    `https://o-teu-nome.ngrok-free.app/api/connections/instagram/callback`
-5. As permissões que a app pede são `instagram_business_basic` e `instagram_business_content_publish`.
-6. Enquanto a app estiver em modo de desenvolvimento, **só as contas com um papel na app** conseguem ligar-se. Em **App roles → Roles**, adiciona a tua conta como **Instagram Tester**
-   e aceita o convite no Instagram (Definições → Apps e sites → Convites de testadores). Não é preciso pedir revisão da Meta para publicar na tua própria conta.
+   Guarda a URL e copia o `config_id` da configuração.
+4. Em **App settings → Basic**, copia o **Meta App ID** e o **Meta App Secret** (não as credenciais antigas do Instagram Login) para `META_APP_ID` e `META_APP_SECRET`. Copia o `config_id` para `INSTAGRAM_UNIFIED_CONFIG_ID` no `.env`.
+5. Guarda as três variáveis e reinicia o servidor. O backend constrói o URL de login usando a configuração e o callback acima.
+6. Para testar em modo Development, adiciona a conta Instagram profissional como **Instagram Tester** em **Generate access tokens** e aceita o convite no Instagram (Definições → Website permissions → Apps and websites → Tester Invites). Test users não são suportados pelo Unified Login.
+7. Standard Access permite testar com pessoas que têm um papel na app. Para ligar contas de clientes sem papel na app, pede Advanced Access/App Review e muda a app para Live.
 
 ### Passo 4: a app do TikTok
 
@@ -142,16 +179,16 @@ No terminal tem de aparecer «Modo direto: as publicações vão para o Instagra
 
 ### Passo 6: ligar as contas
 
-1. Abre o **endereço público** (`https://o-teu-nome.ngrok-free.app`), e não o `localhost`. O browser pede um utilizador e uma palavra-passe: o utilizador pode ser qualquer coisa (por exemplo `eu`) e a palavra-passe é a `PALAVRA_PASSE` do `.env`.
-2. No cabeçalho aparecem dois cartões, Instagram e TikTok. Carrega em **Ligar Instagram**, entra, aceita as permissões e voltas ao site com «Instagram ligado.». Repete com o TikTok.
+1. Abre o **endereço público** (`https://o-teu-nome.ngrok-free.app`), e não o `localhost`. Cria uma conta e confirma o email, ou continua com Google se estiver configurado.
+2. No cabeçalho aparecem dois cartões, Instagram e TikTok. Carrega em **Ligar Instagram**, entra com Instagram ou Facebook, escolhe o portfólio comercial e partilha uma única conta profissional do Instagram. Depois de aceitar as permissões, voltas ao site com «Instagram ligado.». Repete com o TikTok.
 3. O cartão passa a mostrar «Ligada: @a-tua-conta». Para desligar, carrega em «Desligar» (no TikTok, o servidor também revoga a permissão; no Instagram, remove a app nas definições da conta).
 
-As chaves de acesso ficam guardadas em `server/data/ligacoes.json` e o servidor renova-as sozinho (no Instagram duram 60 dias, e o servidor renova-as quando faltam menos de 10).
+As chaves de acesso de cada utilizador ficam cifradas na base SQLite. No Unified Login, a validade é definida pela configuração Meta; usa **Never** para este servidor. Se a Meta revogar o acesso ou a conta sair do portfólio, será preciso ligar novamente.
 
 ### Passo 7: o primeiro teste
 
-1. «Nova publicação» → Instagram → escreve uma legenda → escolhe uma imagem → marca a hora para **daqui a 2 ou 3 minutos** → «Agendar publicação».
-2. Espera. O servidor vê de 30 em 30 segundos se alguma hora chegou. A publicação passa a «A publicar» e depois a «Publicada», com o link «Ver na rede social».
+1. «Nova publicação» → Instagram → escreve uma legenda → escolhe uma imagem ou vídeo MP4 → marca a hora para **daqui a 2 ou 3 minutos** → «Agendar publicação».
+2. Espera. O servidor vê de 30 em 30 segundos se alguma hora chegou. A publicação passa a «A publicar» e depois a «Publicada», com o link «Ver na rede social». O calendário atualiza o estado automaticamente.
 3. Se aparecer «Erro», carrega na publicação: a janela explica o que falhou. Corrige e carrega em **Agendar outra vez**.
 
 **Cuidado:** no Instagram a publicação sai **a sério e pública**. Para o primeiro teste, usa uma conta de teste (ou apaga a publicação logo a seguir, na app do Instagram).
@@ -160,17 +197,19 @@ As chaves de acesso ficam guardadas em `server/data/ligacoes.json` e o servidor 
 
 Nenhuma das duas APIs sabe agendar, por isso é o nosso servidor que espera pela hora (`server/index.js`) e depois chama `server/redes.js`:
 
-- **Instagram:** pede à API para preparar a publicação (ela vai buscar a imagem ao teu endereço público), espera que a processe, publica e guarda o link.
-- **TikTok:** pergunta à conta o que ela permite, pede a publicação direta de uma foto (o TikTok vai buscar a imagem ao teu endereço), espera pelo resultado e guarda o link.
+- **Instagram:** pede à API para preparar a publicação (ela vai buscar o ficheiro ao teu endereço público), espera que o processe, publica e guarda o link.
+- **TikTok:** pergunta à conta o que ela permite, pede a publicação direta do vídeo ou da foto (o TikTok vai buscar o ficheiro ao teu endereço), espera pelo resultado e guarda o link.
 - Se falhar por um motivo **temporário** (a rede estava ocupada, a internet caiu), tenta outra vez passado um minuto, até 3 vezes.
 - Se **não souber se a publicação saiu** (por exemplo, a resposta nunca chegou), **não repete**: marca «Erro» com «pode ter saído» e pede-te para confirmares na rede. Preferi isto a arriscar publicar duas vezes.
 - Se o servidor esteve desligado e a hora passou há **mais de 60 minutos**, não publica (já seria tarde demais) e marca «Erro». Se passou há menos, publica logo que arrancar.
 
 ### Limites do modo direto
 
-- **Só imagens** (uma por publicação), sem vídeo, carrosséis nem stories. O site converte qualquer imagem (JPG, PNG, WebP) para **JPEG** (o Instagram só aceita JPEG) e o fundo transparente fica branco.
+- **Uma imagem ou um vídeo MP4 por publicação**; carrosséis e stories não estão incluídos. As imagens são convertidas para **JPEG** e o fundo transparente fica branco. Os vídeos têm limite local de 100 MB.
+- **Instagram:** os vídeos são publicados como Reels. A plataforma valida duração, proporções e codecs quando processa o vídeo.
+- **TikTok:** os vídeos usam o endpoint de publicação direta de vídeos. O formulário inclui os rótulos de conteúdo de marca e parceria paga; a app TikTok pode exigir auditoria e verificação do domínio antes de permitir publicações públicas.
 - **Instagram:** a imagem tem de ter uma proporção entre 4:5 e 1,91:1 (o site avisa logo ao escolher a imagem), no mínimo 320 px de largura e no máximo 8 MB. Legenda: até 2200 caracteres, 30 hashtags e 20 menções.
-- **TikTok:** só em privado até o TikTok auditar a app (ver passo 4). A imagem pode ter entre 360 e 4096 px de lado.
+- **TikTok:** só em privado até o TikTok auditar a app (ver passo 4). As imagens podem ter entre 360 e 4096 px de lado; os vídeos têm de cumprir as regras atuais da API e da conta.
 - **O servidor e o túnel têm de estar ligados** à hora da publicação. Se desligares o computador, não sai nada.
 - Uma publicação já **publicada** não se edita nem se elimina aqui (faz-se na app da rede).
 - Cada rede tem limites diários próprios; se os atingires, a mensagem de erro diz.
@@ -180,10 +219,11 @@ Nenhuma das duas APIs sabe agendar, por isso é o nosso servidor que espera pela
 
 O túnel põe o teu servidor na internet, por isso:
 
-- **O site e a API estão protegidos pela `PALAVRA_PASSE`** (o browser pede-a). Usa uma comprida e não a partilhes.
-- **Estão abertas, de propósito, só duas coisas:** `/uploads/` (o Instagram e o TikTok têm de conseguir descarregar as imagens, por isso **as imagens que agendas ficam acessíveis a quem tiver o link**) e a página de regresso do login de cada rede (protegida por um código aleatório de uso único).
-- `server/data/ligacoes.json` guarda as chaves de acesso às tuas contas e `.env` guarda os segredos das apps. **Trata os dois como palavras-passe.** Ambos estão no `.gitignore` e no `.dockerignore`.
-- Quando não estiveres a usar a app, fecha o túnel.
+- **As contas são independentes.** Cada pessoa só consulta e altera as suas publicações, ficheiros associados e ligações sociais. As palavras-passe são armazenadas com hash e salt; as sessões ficam na SQLite e usam cookie `HttpOnly`, `SameSite=Lax` e `Secure` quando `APP_URL` usa HTTPS em produção.
+- O registo e o login têm limites de tentativas. Por padrão, o registo só é ativado com SMTP e a conta só é criada após a confirmação por email. Se `EMAIL_VERIFICATION_REQUIRED=false`, qualquer visitante pode criar uma conta diretamente com email e palavra-passe; o email não é confirmado.
+- **Os ficheiros em `/uploads/` são públicos por URL**, porque Instagram e TikTok têm de os descarregar para publicar. Não carregues ficheiros privados ou sensíveis.
+- A base e a chave local (`server/data/social-planner.sqlite` e `server/data/.social-token-key`) contêm dados privados e tokens cifrados. Guarda-os em backups protegidos e nunca os ponhas no Git.
+- Antes de abrir o site ao público, configura HTTPS, SMTP, os OAuth callbacks reais, uma política de privacidade e um processo para pedidos de eliminação de conta/dados.
 
 ## Com Docker
 
@@ -194,10 +234,10 @@ docker compose up --build
 ```
 
 Abre http://localhost:3000 (no modo direto, abre o endereço público do ngrok). A primeira vez demora uns minutos (o Docker compila o site).
-O Docker lê o ficheiro `.env` que está ao lado do `docker-compose.yml`, por isso o modo direto funciona da mesma maneira (o túnel do ngrok corre no teu computador e aponta para a porta 3000).
+O Docker lê o ficheiro `.env` que está ao lado do `docker-compose.yml`. Configura SMTP antes de aceitar registos e aponta o túnel para a porta 3000.
 
-- **Parar:** `Ctrl+C` (ou `docker compose down` noutro terminal). As publicações, as ligações às contas e as imagens ficam guardadas em volumes do Docker.
-- **Voltar ao início** (apaga as publicações, as ligações e as imagens): `docker compose down -v`.
+- **Parar:** `Ctrl+C` (ou `docker compose down` noutro terminal). A base SQLite, a chave de cifragem e as imagens ficam guardadas em volumes do Docker.
+- **Voltar ao início** (apaga contas, publicações, ligações e imagens): `docker compose down -v`.
 - **Mudaste o `.env`?** Corre `docker compose up --build` outra vez (ou `docker compose up -d --force-recreate`).
 - **A porta 3000 está ocupada?** No `docker-compose.yml` troca `"3000:3000"` por `"8080:3000"` e abre http://localhost:8080 (e aponta o túnel para a porta 8080).
 
@@ -206,8 +246,8 @@ O Docker lê o ficheiro `.env` que está ao lado do `docker-compose.yml`, por is
 - **Mudar de mês:** botões `‹` e `›`. O botão "Hoje" volta ao mês atual.
 - **Filtrar:** "Todas", "Instagram" ou "TikTok" (por cima do calendário).
 - **Criar:** botão "Nova publicação" ou, no computador, um clique num dia (os dias que já passaram não deixam).
-  Escolhe a rede, escreve a legenda (máximo 2200 caracteres), junta uma imagem, escolhe a data e a hora e carrega em "Agendar publicação".
-  (No modo direto a imagem é obrigatória. Nos outros é opcional.)
+  Escolhe a rede, escreve a legenda (máximo 2200 caracteres), junta uma imagem ou vídeo, escolhe a data e a hora e carrega em "Agendar publicação".
+  (No modo direto o ficheiro é obrigatório. Nos outros é opcional.)
 - **Editar ou eliminar:** clica na publicação no calendário. Eliminar pede confirmação.
 - **Imagens:** JPG, PNG ou WebP, até 8 MB.
 - **No telemóvel:** cada dia mostra bolinhas (uma por publicação). Toca num dia para ver a lista dele por baixo do calendário.
@@ -220,25 +260,29 @@ O Docker lê o ficheiro `.env` que está ao lado do `docker-compose.yml`, por is
 | **Agendada** | À espera da hora. | Sim, e posso eliminar. |
 | **A publicar** | A hora chegou e o servidor está a falar com a rede (só no modo direto). | Não (é rápido). |
 | **Publicada** | Saiu. No modo direto, só passa a «Publicada» depois de a rede confirmar, e a janela tem o link para a ver. | Não: só ver. |
+| **Simulada** | A hora passou no modo de demonstração; nada foi enviado à rede. | Sim, posso alterar ou eliminar. |
 | **Erro** | Não saiu. A janela explica porquê (só no modo direto). | Sim: corrige e carrega em «Agendar outra vez». Também se pode eliminar. |
 
 ## Para que serve cada ficheiro
 
-São 17 ficheiros.
-
 | Ficheiro | Para que serve |
 |---|---|
-| `server/index.js` | O servidor: a API (ver, criar, editar, eliminar publicações e receber imagens), grava no ficheiro JSON e mostra as imagens. Tem a palavra-passe e o **agendador** que publica à hora marcada. Depois do `npm run build`, mostra também o site. |
-| `server/redes.js` | **Tudo o que fala com o Instagram e o TikTok:** ligar a conta (login), guardar e renovar as chaves de acesso, verificar uma publicação e publicá-la. Só se usa no modo direto. |
-| `server/swonkie.js` | A ligação à API da Swonkie. Só se usa no modo Swonkie. |
+| `server/index.js` | API multiutilizador, autenticação, publicações, uploads e agendador. Depois do `npm run build`, também mostra o site. |
+| `server/auth.js` | Registo, confirmação de email, hash de palavra-passe, sessões e OAuth Google. |
+| `server/db.js` | Base SQLite, esquema, permissões e cifragem dos tokens sociais. |
+| `server/store.js` | Operações de calendário sempre limitadas ao utilizador autenticado. |
+| `server/mail.js` | Envio SMTP dos links de confirmação. |
+| `server/redes.js` | **Tudo o que fala com o Instagram e o TikTok:** OAuth por utilizador, tokens cifrados, renovação e publicação. |
+| `server/swonkie.js` | Integração antiga, não ativada no modo público multiutilizador. |
 | `src/main.jsx` | Arranca o React, carrega o Bootstrap e mostra o `App`. |
+| `src/AuthPage.jsx` | Ecrãs de entrada, criação de conta e definição da palavra-passe após confirmação de email. |
 | `src/App.jsx` | O ecrã principal: guarda as publicações e o mês, fala com o servidor (todos os `fetch` estão aqui), mostra as contas ligadas e junta o calendário com o formulário. |
 | `src/Calendario.jsx` | Desenha a grelha do mês (segunda a domingo) e as publicações em cada dia. No telemóvel desenha as bolinhas e a lista do dia. |
 | `src/Formulario.jsx` | A janela para criar, editar ou ver uma publicação (e para ver o erro de uma que falhou). |
 | `src/Pecas.jsx` | Pequenas peças usadas em vários sítios: ícones, o quadradinho do Instagram/TikTok, a etiqueta do estado e o logótipo. |
 | `src/App.css` | O aspeto do site (cores, letra, calendário, janela). Está dividido em secções com comentários. |
 | `index.html` | A página onde o React aparece (e a letra Plus Jakarta Sans, do Google Fonts). |
-| `package.json` | Lista as bibliotecas (`react`, `react-dom`, `bootstrap`, `express` e, só para desenvolver, `vite`) e os comandos `npm run ...`. |
+| `package.json` | Lista as bibliotecas (`react`, `express`, `nodemailer`, etc.) e os comandos `npm run ...`. |
 | `vite.config.js` | Configura o Vite e reencaminha `/api` e `/uploads` para o servidor. |
 | `Dockerfile` | A "receita" do Docker: compila o site e deixa só o que é preciso para correr. |
 | `docker-compose.yml` | Arranca a app no Docker (porta 3000), passa-lhe as chaves do `.env` e guarda os dados em volumes. |
@@ -246,57 +290,43 @@ São 17 ficheiros.
 | `.gitignore` | Diz ao Git o que não deve guardar (`node_modules`, `dist`, `.env`, dados, ligações e imagens criados pela app). |
 | `README.md` | Este ficheiro. |
 
-Criados sozinhos quando o servidor corre: `server/data/publicacoes.json` (as publicações), `server/data/ligacoes.json` (as chaves de acesso às contas, só no modo direto) e `server/uploads/` (as imagens).
-Para voltar às publicações de demonstração, pára o servidor, apaga `server/data/publicacoes.json` e arranca outra vez (no modo demonstração).
+Criados sozinhos: `server/data/social-planner.sqlite` (utilizadores, sessões, calendários e ligações cifradas), `server/data/.social-token-key` (chave local) e `server/uploads/` (imagens e vídeos).
 
 ## Como funciona
 
 ```
-Browser (React) --> /api/...  --> Express (server/index.js) --> server/data/publicacoes.json
-                                                            --> server/uploads/   (as imagens; no modo direto o Instagram e o TikTok vão buscá-las a /uploads/...)
+Browser (React) --> /api/...  --> Express (server/index.js) --> SQLite (dados separados por user_id)
+                                                            --> server/uploads/   (media; as redes vão buscá-la a /uploads/...)
                                                             --> server/redes.js   --> Instagram e TikTok   (modo direto)
-                                                            --> server/swonkie.js --> API da Swonkie       (modo Swonkie)
 ```
 
 - O React nunca mexe nos ficheiros: pede tudo ao servidor com `fetch`.
 - Em desenvolvimento, o Vite (porta 5173) passa os pedidos `/api` e `/uploads` para o servidor (porta 3000).
 - Cada publicação tem: `id`, `rede` ("Instagram" ou "TikTok"), `legenda`, `imagem` (endereço ou `null`), `dataHora` (em UTC) e `estado` ("agendada", "a-publicar", "publicada" ou "erro"). No modo direto tem também o `link` (depois de publicada) e o `erroMensagem` (se falhou).
+- O campo `tipoMidia` identifica imagem ou vídeo. A API associa publicações, media e tokens ao ID do utilizador autenticado; as redes sociais são ligadas individualmente.
 - O servidor confere sempre os dados (rede, legenda, data no futuro, imagem) e responde com uma mensagem de erro em português, que o site mostra. No modo direto confere também as regras de cada rede **antes de agendar**, para o erro aparecer logo no formulário.
 - O design é o da primeira versão do projeto (azul, letra Plus Jakarta Sans), feito por cima do Bootstrap 5 em `src/App.css`.
 
-## Alternativa: ligar à Swonkie (ainda não testado)
+## Integração Swonkie
 
-Se não quiseres usar as tuas contas diretamente, a app também sabe agendar através da Swonkie ([documentação](https://docs.swonkie.dev)):
-
-1. Precisas de uma **API ID** e de uma **API Key** da Swonkie.
-2. No `.env` (e **sem** chaves do Instagram/TikTok, senão ganha o modo direto):
-
-   ```
-   SWONKIE_API_ID=o-teu-id
-   SWONKIE_API_KEY=a-tua-chave
-   ```
-
-3. Reinicia o servidor. O aviso azul passa a dizer «Ligado à Swonkie».
-4. Se já tiveres publicações de demonstração guardadas, apaga `server/data/publicacoes.json` (no Docker: `docker compose down -v`).
-
-Opcional: `SWONKIE_PERFIL_INSTAGRAM=...` e/ou `SWONKIE_PERFIL_TIKTOK=...` (o id do perfil) se a conta tiver vários perfis.
-Limites: **nunca foi testado com a Swonkie a sério** (foi escrito a partir da documentação e testado contra uma simulação minha), a imagem é obrigatória, e o estado «Publicada» ainda é calculado pela hora.
+A integração antiga com um perfil Swonkie partilhado está desativada: numa app pública, os perfis e credenciais têm de pertencer a cada utilizador. Atualmente, cada pessoa liga diretamente a sua própria conta do Instagram/TikTok através do OAuth da app.
 
 ## Problemas comuns
 
 - **"Não consegui falar com o servidor. Está a correr?"** O servidor (terminal 1) não está a correr. Se no terminal do Vite aparecer `http proxy error`, é o mesmo problema.
 - **"Não consegui arrancar o servidor na porta 3000":** essa porta já está a ser usada (por exemplo, o servidor ainda aberto noutro terminal, ou a versão antiga do projeto). Fecha-o e tenta outra vez.
-- **O servidor sai logo com «No modo direto o servidor precisa de uma palavra-passe»:** falta a linha `PALAVRA_PASSE=...` no `.env`. No modo direto é obrigatória.
-- **O browser pede utilizador e palavra-passe:** é normal no modo direto. O utilizador é qualquer coisa; a palavra-passe é a do `.env`.
+- **O registo diz que o email não pode ser enviado:** configura `SMTP_HOST`, `MAIL_FROM` e os restantes valores SMTP no `.env`, e reinicia o servidor.
+- **O botão Google não aparece:** configura `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`. O callback tem de coincidir exatamente com o configurado no Google Cloud.
 - **O aviso azul diz «Falta o PUBLIC_BASE_URL»:** põe no `.env` o endereço do túnel (com `https://`), sem a barra no fim, e reinicia o servidor.
-- **Ao ligar o Instagram: erro de «redirect_uri» ou o login não abre:** o endereço no painel da Meta tem de ser **exatamente** `PUBLIC_BASE_URL/api/connections/instagram/callback` (e a conta tem de ser Instagram Tester da app e ter aceitado o convite). O mesmo para o TikTok com `/tiktok/callback`.
+- **A Meta diz que Instagram Login não está disponível ou mostra «no compatible configurations»:** usa **Instagram API → API setup with Unified Login**, cria uma configuração e regista nela exatamente `PUBLIC_BASE_URL/api/connections/instagram/callback`. O servidor precisa de `META_APP_ID`, `META_APP_SECRET` e `INSTAGRAM_UNIFIED_CONFIG_ID`; as variáveis antigas `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET` não funcionam neste fluxo.
+- **Ao ligar o Instagram: erro de «redirect_uri» ou o login não abre:** a URL guardada na configuração Unified Login tem de ser exatamente `PUBLIC_BASE_URL/api/connections/instagram/callback`. Em Development, adiciona a conta como Instagram Tester e aceita o convite. O mesmo para o TikTok com `/tiktok/callback`.
 - **Agendei, mas o Instagram diz que não consegue aceder à imagem:** o túnel está desligado ou o `PUBLIC_BASE_URL` está errado. Teste: abre `PUBLIC_BASE_URL/uploads/` seguido do nome de uma imagem, numa janela anónima do browser, e a imagem tem de aparecer.
 - **TikTok: «não confia no endereço das imagens»:** falta a verificação do prefixo `PUBLIC_BASE_URL/uploads/` no portal do TikTok (passo 4.5). Se mudaste de endereço, tens de a repetir.
 - **TikTok: «app ainda não foi auditada»:** normal. Só publica em privado e a conta do TikTok tem de estar privada (ver passo 4).
 - **«A publicação pode ter saído: confirma na app»:** a rede não respondeu e o servidor não sabe se saiu. Vê na app do Instagram/TikTok **antes** de agendares outra vez.
 - **Uma publicação ficou em «Erro» porque o computador estava desligado:** o servidor só publica até 60 minutos depois da hora. Carrega na publicação e em «Agendar outra vez».
 - **`vite` não é reconhecido / `vite: not found`:** falta o `npm install`.
-- **Erro com a versão do Node:** atualiza o Node para a versão 20.19 ou mais recente.
+- **Erro com a versão do Node:** atualiza o Node para a versão 22.13 ou mais recente.
 - **Docker: "Cannot connect to the Docker daemon" / "docker daemon is not running":** abre o Docker Desktop e espera que fique a verde.
 - **Docker: "port is already allocated":** a porta 3000 está ocupada. Fecha o servidor que a usa ou muda a porta no `docker-compose.yml`.
 

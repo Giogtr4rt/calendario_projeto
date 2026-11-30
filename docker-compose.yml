@@ -7,24 +7,30 @@ services:
     ports:
       - "3000:3000" # porta do teu computador : porta da app
     volumes:
-      - dados:/app/server/data # as publicações e as ligações às contas (ficam guardadas mesmo depois de fechares o Docker)
+      - dados:/app/server/data # contas, sessões, calendários, chave de cifragem e ligações sociais
       - imagens:/app/server/uploads # as imagens
     environment:
-      # Vêm do ficheiro .env que está ao lado deste ficheiro (ver README). Sem chaves, a app fica em modo demonstração.
+      # Configuração pública e envio dos emails de confirmação.
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       # Modo direto (publica a sério no Instagram e no TikTok):
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
-      PALAVRA_PASSE: ${PALAVRA_PASSE:-}
       INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
       INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
       INSTAGRAM_GRAPH_VERSION: ${INSTAGRAM_GRAPH_VERSION:-}
       TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
       TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
       TIKTOK_VISIBILIDADE: ${TIKTOK_VISIBILIDADE:-}
-      # Modo Swonkie (alternativa):
-      SWONKIE_API_ID: ${SWONKIE_API_ID:-}
-      SWONKIE_API_KEY: ${SWONKIE_API_KEY:-}
-      SWONKIE_PERFIL_INSTAGRAM: ${SWONKIE_PERFIL_INSTAGRAM:-}
-      SWONKIE_PERFIL_TIKTOK: ${SWONKIE_PERFIL_TIKTOK:-}
     restart: unless-stopped
 
 volumes:

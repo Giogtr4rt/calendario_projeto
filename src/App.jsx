@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import './App.css';
+import AuthPage from './AuthPage';
 import Calendario from './Calendario';
 import Formulario from './Formulario';
 import { Icone, SeloRede, EstadoChip, Logo, FUSO } from './Pecas';
@@ -15,6 +16,7 @@ const REDES = ['Instagram', 'TikTok'];
 const FILTROS = ['Todas', ...REDES];
 const SEM_SERVIDOR = 'Não consegui falar com o servidor. Está a correr?';
 const MAX_IMAGEM = 8 * 1024 * 1024; // 8 MB (o mesmo limite do servidor)
+const MAX_VIDEO = 100 * 1024 * 1024;
 const ECRA_GRANDE = 1024; // a partir desta largura (em píxeis) aparece a barra lateral e o calendário completo
 
 // O dia de hoje, à meia-noite
@@ -75,7 +77,12 @@ async function pedir(url, opcoes) {
     if (resposta.status === 204) return null; // 204 = feito, sem nada para devolver (acontece ao eliminar)
 
     const dados = await resposta.json().catch(() => ({}));
-    if (!resposta.ok) throw new Error(dados.erro || SEM_SERVIDOR);
+    if (!resposta.ok) {
+        const erro = new Error(dados.erro || SEM_SERVIDOR);
+        erro.status = resposta.status;
+        if (resposta.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('sessao-expirada'));
+        throw erro;
+    }
     return dados;
 }
 
@@ -91,30 +98,143 @@ function App() {
     const [diaSelecionado, setDiaSelecionado] = useState(hoje);
     const [filtro, setFiltro] = useState('Todas'); // 'Todas', 'Instagram' ou 'TikTok'
     const [publicacoes, setPublicacoes] = useState([]);
-    const [modo, setModo] = useState(null); // 'demonstracao', 'swonkie' ou 'direto' (quem sabe é o servidor)
+    const [modo, setModo] = useState(null); // 'demonstracao' ou 'direto'
     const [contas, setContas] = useState(null); // só no modo direto: o estado da ligação ao Instagram e ao TikTok
     const [avisosDoModo, setAvisosDoModo] = useState([]); // só no modo direto: o que falta no ficheiro .env
+    const [utilizador, setUtilizador] = useState(null);
+    const [aVerificarSessao, setAVerificarSessao] = useState(true);
+    const [registoAtivo, setRegistoAtivo] = useState(false);
+    const [verificacaoEmailObrigatoria, setVerificacaoEmailObrigatoria] = useState(true);
+    const [configuracaoCarregada, setConfiguracaoCarregada] = useState(false);
+    const [googleAtivo, setGoogleAtivo] = useState(false);
+    const [erroAutenticacao, setErroAutenticacao] = useState('');
+    const [tokenRegisto] = useState(() => {
+        const parametros = new URLSearchParams(window.location.search);
+        return parametros.get('completeRegistration') || '';
+    });
     const [formulario, setFormulario] = useState(null); // null = janela fechada; senão { publicacao, dataInicial }
     const [erro, setErro] = useState('');
     const [erroLigacao, setErroLigacao] = useState(''); // o erro de uma tentativa de ligar uma conta
     const [aviso, setAviso] = useState(''); // a caixa escura que aparece em baixo ("Publicação agendada.")
 
-    // Quando o site abre, vai buscar ao servidor as publicações e o modo (o [] no fim quer dizer "só uma vez").
+    async function carregarDados() {
+        const [listaDoServidor, resposta] = await Promise.all([pedir('/api/publicacoes'), pedir('/api/modo')]);
+        setPublicacoes(listaDoServidor);
+        setModo(resposta.modo);
+        setContas(resposta.contas ?? null);
+        setAvisosDoModo(resposta.avisos ?? []);
+    }
+
     useEffect(() => {
-        Promise.all([pedir('/api/publicacoes'), pedir('/api/modo')])
-            .then(([listaDoServidor, resposta]) => {
-                setPublicacoes(listaDoServidor);
-                setModo(resposta.modo);
-                setContas(resposta.contas ?? null);
-                setAvisosDoModo(resposta.avisos ?? []);
-            })
-            .catch((error) => setErro(error.message));
+        if (tokenRegisto) window.history.replaceState(null, '', window.location.pathname);
+    }, [tokenRegisto]);
+
+    // Primeiro confirma a sessão; só depois pede dados protegidos do planeador.
+    useEffect(() => {
+        let montado = true;
+        async function verificarSessao() {
+            try {
+                const config = await pedir('/api/auth/config');
+                if (!montado) return;
+                setRegistoAtivo(config.registoAtivo);
+                setVerificacaoEmailObrigatoria(config.verificacaoEmailObrigatoria);
+                setConfiguracaoCarregada(true);
+                setGoogleAtivo(config.googleAtivo);
+                try {
+                    const sessao = await pedir('/api/auth/me');
+                    await carregarDados();
+                    setUtilizador(sessao);
+                } catch (falha) {
+                    if (falha.status !== 401) throw falha;
+                }
+            } catch (falha) {
+                if (montado) setErroAutenticacao(falha.message);
+            } finally {
+                if (montado) setAVerificarSessao(false);
+            }
+        }
+        verificarSessao();
+        return () => {
+            montado = false;
+        };
     }, []);
+
+    useEffect(() => {
+        function sessaoExpirada() {
+            setUtilizador(null);
+            setPublicacoes([]);
+            setErroAutenticacao('A tua sessão terminou. Inicia sessão novamente.');
+        }
+        window.addEventListener('sessao-expirada', sessaoExpirada);
+        return () => window.removeEventListener('sessao-expirada', sessaoExpirada);
+    }, []);
+
+    useEffect(() => {
+        if (!utilizador || modo !== 'direto') return undefined;
+        let montado = true;
+        const atualizarPublicacoes = async () => {
+            try {
+                const lista = await pedir('/api/publicacoes');
+                if (montado) setPublicacoes(lista);
+            } catch (falha) {
+                if (montado && falha.status !== 401) setErro(falha.message);
+            }
+        };
+        const intervalo = window.setInterval(atualizarPublicacoes, 15_000);
+        return () => {
+            montado = false;
+            window.clearInterval(intervalo);
+        };
+    }, [utilizador, modo]);
+
+    async function entrar({ email, palavraPasse }) {
+        await pedir('/api/auth/login', pedidoJson('POST', { email, palavraPasse }));
+        const sessao = await pedir('/api/auth/me');
+        await carregarDados();
+        setUtilizador(sessao);
+        setErroAutenticacao('');
+    }
+
+    async function registar({ email, palavraPasse }) {
+        const resposta = await pedir('/api/auth/register', pedidoJson('POST', { email, palavraPasse }));
+        if (resposta.autenticado) {
+            const sessao = await pedir('/api/auth/me');
+            await carregarDados();
+            setUtilizador(sessao);
+            setErroAutenticacao('');
+        }
+        return resposta;
+    }
+
+    async function concluirRegisto({ token, palavraPasse }) {
+        await pedir('/api/auth/register/complete', pedidoJson('POST', { token, palavraPasse }));
+        const sessao = await pedir('/api/auth/me');
+        await carregarDados();
+        setUtilizador(sessao);
+        setErroAutenticacao('');
+    }
+
+    async function sair() {
+        try {
+            await pedir('/api/auth/logout', { method: 'POST' });
+        } catch (falha) {
+            setErroAutenticacao(falha.message);
+        } finally {
+            setUtilizador(null);
+            setPublicacoes([]);
+            setContas(null);
+        }
+    }
 
     // Depois de ligar (ou tentar ligar) uma conta, o Instagram/TikTok traz-nos de volta ao site com o resultado no
     // endereço, por exemplo /?ligacao=ok&rede=Instagram. Mostramos um aviso e limpamos o endereço.
     useEffect(() => {
         const parametros = new URLSearchParams(window.location.search);
+        const erroDeLogin = parametros.get('authError');
+        if (erroDeLogin) {
+            setErroAutenticacao(erroDeLogin.slice(0, 300));
+            window.history.replaceState(null, '', window.location.pathname);
+        }
         const resultado = parametros.get('ligacao');
         const rede = parametros.get('rede');
         if (!resultado || !REDES.includes(rede)) return;
@@ -226,14 +346,19 @@ function App() {
     // Envia a imagem para o servidor e devolve o endereço dela (por exemplo "/uploads/abc.png").
     // No modo direto, converte-a primeiro para JPEG (ver paraJpeg em cima).
     async function enviarImagem(ficheiro, rede) {
-        if (modo === 'direto') ficheiro = await paraJpeg(ficheiro, rede);
-        if (ficheiro.size > MAX_IMAGEM) throw new Error('O ficheiro é demasiado grande (máximo 8 MB).');
+        if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(ficheiro.type)) {
+            throw new Error('Escolhe uma imagem JPG, PNG ou WebP, ou um vídeo MP4.');
+        }
+        const tipoMidia = ficheiro.type === 'video/mp4' ? 'video' : 'imagem';
+        if (tipoMidia === 'video' && ficheiro.size > MAX_VIDEO) throw new Error('O vídeo é demasiado grande (máximo 100 MB).');
+        if (tipoMidia === 'imagem' && ficheiro.size > MAX_IMAGEM) throw new Error('A imagem é demasiado grande (máximo 8 MB).');
+        if (modo === 'direto' && tipoMidia === 'imagem') ficheiro = await paraJpeg(ficheiro, rede);
         const resposta = await pedir('/api/imagens', {
             method: 'POST',
             headers: { 'Content-Type': ficheiro.type },
             body: ficheiro,
         });
-        return resposta.url;
+        return { url: resposta.url, tipoMidia: resposta.tipoMidia };
     }
 
     // ---------- O que se vê ----------
@@ -241,6 +366,25 @@ function App() {
     const visiveis = filtro === 'Todas' ? publicacoes : publicacoes.filter((p) => p.rede === filtro);
     const jaEstouEmHoje = eDesteMes(mes) && diaSelecionado.toDateString() === hoje.toDateString(); // desativa o botão "Hoje"
     const nomeDoMes = mes.toLocaleDateString('pt-PT', { month: 'long' }); // "novembro" (a primeira letra maiúscula vem do CSS)
+
+    if (aVerificarSessao) {
+        return <main className="estado-autenticacao"><span className="carregamento-autenticacao" />A verificar sessão…</main>;
+    }
+    if (!utilizador) {
+        return (
+            <AuthPage
+                googleAtivo={googleAtivo}
+                registoAtivo={registoAtivo}
+                verificacaoEmailObrigatoria={verificacaoEmailObrigatoria}
+                configuracaoCarregada={configuracaoCarregada}
+                erroInicial={erroAutenticacao}
+                tokenRegisto={tokenRegisto}
+                aoEntrar={entrar}
+                aoRegistar={registar}
+                aoConcluirRegisto={concluirRegisto}
+            />
+        );
+    }
 
     return (
         <>
@@ -278,9 +422,11 @@ function App() {
                                 <li>
                                     <EstadoChip estado="agendada" />
                                 </li>
-                                <li>
-                                    <EstadoChip estado="publicada" />
-                                </li>
+                                {modo === 'direto' ? (
+                                    <li><EstadoChip estado="publicada" /></li>
+                                ) : (
+                                    <li><EstadoChip estado="simulada" /></li>
+                                )}
                                 {modo === 'direto' && (
                                     <li>
                                         <EstadoChip estado="erro" />
@@ -294,12 +440,17 @@ function App() {
                         <Icone nome="relogio" tamanho={16} />
                         Hora do teu computador ({FUSO})
                     </p>
+                    <div className="sessao-utilizador">
+                        <span title={utilizador.email}>{utilizador.email}</span>
+                        <button type="button" onClick={sair}>Terminar sessão</button>
+                    </div>
                 </aside>
 
                 <main className="principal">
                     {/* Barra de topo (só aparece no telemóvel) */}
                     <div className="barra-topo">
                         <Logo compacto />
+                        <button type="button" className="botao-sair-mobile" onClick={sair}>Sair</button>
                     </div>
 
                     <div className="pagina">
@@ -349,9 +500,6 @@ function App() {
                                 <Icone nome="brilho" tamanho={16} />
                                 <div>
                                     {modo === 'demonstracao' && <p>Modo de demonstração (Instagram e TikTok): as publicações são simuladas e nada sai para as redes.</p>}
-                                    {modo === 'swonkie' && (
-                                        <p>Ligado à Swonkie: as publicações são agendadas na Swonkie, que as publica no Instagram e no TikTok. O estado «Publicada» ainda é calculado pela hora.</p>
-                                    )}
                                     {modo === 'direto' && (
                                         <p>Modo direto: à hora marcada, o servidor publica a sério no Instagram e no TikTok. O servidor tem de estar ligado nessa hora.</p>
                                     )}

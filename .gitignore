@@ -1,0 +1,9 @@
+node_modules
+dist
+
+# Dados, ligações às contas e imagens criados pela app enquanto a usas
+server/data
+server/uploads
+
+# As chaves (Instagram, TikTok, Swonkie) e a palavra-passe: nunca ir para o Git!
+.env

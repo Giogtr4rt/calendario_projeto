@@ -1,15 +1,13 @@
 // SERVIDOR (backend)
 // É aqui que vive a API que o site (React) usa para ver, criar, editar e eliminar publicações.
 //
-//  - As publicações ficam guardadas no ficheiro  server/data/publicacoes.json
-//  - As imagens ficam na pasta                   server/uploads/
-//  - Na primeira vez que arranca, cria publicações de demonstração (só no modo demonstração).
+//  - Contas, sessões, calendários e ligações cifradas ficam na base SQLite em server/data/.
+//  - As imagens ficam na pasta server/uploads/ e usam nomes aleatórios.
 //  - Em produção (Docker), este servidor também mostra o site (a pasta dist, criada por npm run build).
 //
-// TRÊS MODOS (o servidor escolhe sozinho, conforme as chaves que existem no ficheiro .env):
-//   direto        há chaves do Instagram e/ou do TikTok -> publica a sério, com as APIs deles (server/redes.js)
-//   swonkie       há chaves da Swonkie                  -> a Swonkie é que publica (server/swonkie.js)
-//   demonstração  não há chaves                         -> nada é publicado: só se muda o estado quando a hora passa
+// DOIS MODOS:
+//   direto        há chaves do Instagram e/ou do TikTok -> cada pessoa liga a sua própria conta
+//   demonstração  não há chaves                         -> nada é publicado, apenas se guarda o calendário
 //
 // Pedidos que o servidor percebe:
 //   GET    /api/modo                        -> diz em que modo está (e, no modo direto, o estado das contas ligadas)
@@ -26,89 +24,48 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import * as swonkie from './swonkie.js';
+import * as auth from './auth.js';
+import * as mail from './mail.js';
 import * as redes from './redes.js';
+import * as store from './store.js';
 
 const app = express();
+app.disable('x-powered-by');
+const proxyConfiavel = process.env.TRUST_PROXY?.trim();
+if (proxyConfiavel) {
+  const saltos = Number(proxyConfiavel);
+  app.set('trust proxy', Number.isSafeInteger(saltos) && saltos > 0 ? saltos : proxyConfiavel.split(',').map((item) => item.trim()));
+}
+app.use((_req, res, next) => {
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+});
 const PORT = process.env.PORT || 3000;
 
-// O modo em que estamos. Se houver chaves do Instagram/TikTok, é sempre o modo direto.
-const modo = redes.modoDireto ? 'direto' : swonkie.modoDemonstracao ? 'demonstracao' : 'swonkie';
+// Cada pessoa liga as suas próprias contas; o modo Swonkie com perfil partilhado não é usado.
+const modo = redes.modoDireto ? 'direto' : 'demonstracao';
 
 // Onde ficam as coisas (import.meta.dirname = a pasta onde está este ficheiro)
-const pastaDados = path.join(import.meta.dirname, 'data');
 const pastaImagens = path.join(import.meta.dirname, 'uploads');
 const pastaSite = path.join(import.meta.dirname, '..', 'dist');
-const ficheiroPublicacoes = path.join(pastaDados, 'publicacoes.json');
 
-fs.mkdirSync(pastaDados, { recursive: true });
 fs.mkdirSync(pastaImagens, { recursive: true });
+fs.chmodSync(pastaImagens, 0o700);
 
 const REDES = ['Instagram', 'TikTok'];
-const MAX_LEGENDA = 2200; // limite do Instagram e do TikTok, segundo a documentação da Swonkie
-const TIPOS_IMAGEM = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const MAX_LEGENDA = 2200; // limite do Instagram e do TikTok
+const MAX_IMAGEM = 8 * 1024 * 1024;
+const MAX_VIDEO = 100 * 1024 * 1024;
+const TIPOS_FICHEIRO = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4' };
 
-// ---------- 1. Publicações de demonstração ----------
+// ---------- Publicações isoladas por utilizador ----------
 
-// Devolve uma data daqui a `dias` dias (pode ser negativo), às `hora` horas, em formato ISO
-// (por exemplo "2026-11-27T09:00:00.000Z"). É o formato que a API da Swonkie pede.
-function emDias(dias, hora) {
-  const data = new Date();
-  data.setDate(data.getDate() + dias);
-  data.setHours(hora, 0, 0, 0);
-  return data.toISOString();
-}
-
-// Cada publicação tem: id, rede, legenda, imagem (endereço ou null), dataHora e estado.
-function publicacao(id, rede, legenda, dias, hora, estado) {
-  return { id, rede, legenda, imagem: null, dataHora: emDias(dias, hora), estado };
-}
-
-// Só são criadas na primeira vez que o servidor arranca (quando o ficheiro ainda não existe).
-function publicacoesDeDemonstracao() {
-  return [
-    publicacao('1', 'Instagram', 'Bom dia! Hoje há novidades no perfil.', -6, 9, 'publicada'),
-    publicacao('2', 'TikTok', 'Bastidores da sessão de inverno. Spoiler: houve muito café.', -4, 18, 'publicada'),
-    publicacao('3', 'Instagram', 'Dica da semana: planear as publicações poupa horas.', -2, 12, 'publicada'),
-    publicacao('4', 'TikTok', 'Vídeo de lançamento: 30 segundos para ver a coleção em ação.', 1, 10, 'agendada'),
-    publicacao('5', 'Instagram', 'Lançamento da nova coleção! Descobre as novidades. Link na bio.', 1, 18, 'agendada'),
-    publicacao('6', 'Instagram', 'Ideias de conteúdo para a campanha de Natal.', 3, 9, 'agendada'),
-    publicacao('7', 'TikTok', 'Contagem decrescente para o grande dia.', 5, 12, 'agendada'),
-    publicacao('8', 'Instagram', 'Sorteio de Natal: participa e ganha!', 8, 17, 'agendada'),
-    publicacao('9', 'TikTok', 'Resumo do mês em 15 segundos.', 11, 20, 'agendada'),
-  ];
-}
-
-// ---------- 2. Ler e guardar as publicações (ficheiro JSON) ----------
-
-function lerPublicacoes() {
-  // Se o ficheiro ainda não existe, é a primeira vez: cria-o. No modo demonstração, com as publicações de
-  // demonstração; nos outros modos, vazio (as de demonstração não existiam nas redes).
-  if (!fs.existsSync(ficheiroPublicacoes)) guardarPublicacoes(modo === 'demonstracao' ? publicacoesDeDemonstracao() : []);
-  return JSON.parse(fs.readFileSync(ficheiroPublicacoes, 'utf8'));
-}
-
-function guardarPublicacoes(publicacoes) {
-  // Escreve primeiro num ficheiro temporário e só depois troca, para nunca ficar um ficheiro a meio.
-  const temporario = ficheiroPublicacoes + '.tmp';
-  fs.writeFileSync(temporario, JSON.stringify(publicacoes, null, 2));
-  fs.renameSync(temporario, ficheiroPublicacoes);
-}
-
-// Muda alguns campos de uma publicação (por exemplo o estado) e devolve-a. Campos com undefined desaparecem do ficheiro.
-function mudarPublicacao(id, mudancas) {
-  let mudada = null;
-  guardarPublicacoes(lerPublicacoes().map((p) => (p.id === id ? (mudada = { ...p, ...mudancas }) : p)));
-  return mudada;
-}
-
-// Nos modos demonstração e Swonkie, quando a hora de uma publicação já passou ela conta como "publicada" (nada é
-// enviado para o Instagram nem para o TikTok; ligado à Swonkie, é ela que publica, mas ler o estado a sério
-// da Swonkie ainda não está feito). No modo direto o estado é guardado pelo agendador (ver o fim deste ficheiro).
+// No modo de demonstração, a hora passada só marca a publicação como simulada; nada é enviado às redes.
 function comEstadoAtual(publicacao) {
   if (modo === 'direto') return publicacao;
   const jaPassou = new Date(publicacao.dataHora) <= new Date();
-  return jaPassou ? { ...publicacao, estado: 'publicada' } : publicacao;
+  return jaPassou ? { ...publicacao, estado: 'simulada' } : publicacao;
 }
 
 // Confirma os dados que vêm do site. Devolve uma mensagem de erro, ou null se estiver tudo bem.
@@ -118,90 +75,198 @@ function validar(dados) {
   if (dados.legenda.length > MAX_LEGENDA) return `A legenda pode ter no máximo ${MAX_LEGENDA} caracteres.`;
   if (Number.isNaN(Date.parse(dados.dataHora))) return 'Escolhe uma data e uma hora válidas.';
   if (new Date(dados.dataHora) <= new Date()) return 'A data e a hora têm de estar no futuro.';
-  if (dados.imagem && !/^\/uploads\/[\w-]+\.(jpg|png|webp)$/.test(dados.imagem)) return 'Imagem inválida.';
+  if (dados.tipoMidia !== undefined && !['imagem', 'video'].includes(dados.tipoMidia)) return 'Tipo de ficheiro inválido.';
+  if (dados.promoveMarca !== undefined && typeof dados.promoveMarca !== 'boolean') return 'A opção de promoção da marca é inválida.';
+  if (dados.parceriaPaga !== undefined && typeof dados.parceriaPaga !== 'boolean') return 'A opção de parceria paga é inválida.';
+  if (dados.imagem && !/^\/uploads\/[\w-]+\.(jpg|png|webp|mp4)$/.test(dados.imagem)) return 'Ficheiro inválido.';
+  if (dados.imagem && dados.tipoMidia === 'video' && !dados.imagem.endsWith('.mp4')) return 'Os vídeos têm de estar no formato MP4.';
+  if (dados.imagem && dados.tipoMidia !== 'video' && dados.imagem.endsWith('.mp4')) return 'Seleciona o tipo de ficheiro vídeo.';
   return null;
 }
 
-// ---------- 3. Palavra-passe (só no modo direto) ----------
-// No modo direto o servidor está na internet (tem de estar: o Instagram e o TikTok vão buscar as imagens a ele) e
-// consegue publicar nas tuas contas. Por isso exige uma palavra-passe: o browser pede-a uma vez.
-// Ficam abertos só as imagens e o regresso do login, porque são as redes que lá vão.
-
-const PALAVRA_PASSE = (process.env.PALAVRA_PASSE || '').trim();
-const resumo = (texto) => crypto.createHash('sha256').update(texto).digest();
-
-if (modo === 'direto') {
-  if (!PALAVRA_PASSE) {
-    console.error('No modo direto o servidor precisa de uma palavra-passe, para ninguém publicar nas tuas contas.');
-    console.error('Acrescenta uma linha ao ficheiro .env, por exemplo:  PALAVRA_PASSE=uma-palavra-passe-tua');
-    process.exit(1);
-  }
-
-  app.use((req, res, next) => {
-    const aberto = req.path.startsWith('/uploads/') || /^\/api\/connections\/\w+\/callback$/.test(req.path);
-    if (aberto) return next();
-
-    // O browser envia "Basic utilizador:palavra-passe" (codificado). O utilizador pode ser qualquer um.
-    const [tipo, codificado = ''] = (req.headers.authorization || '').split(' ');
-    const dados = Buffer.from(codificado, 'base64').toString('utf8');
-    const palavra = dados.slice(dados.indexOf(':') + 1);
-    if (tipo === 'Basic' && dados.includes(':') && crypto.timingSafeEqual(resumo(palavra), resumo(PALAVRA_PASSE))) return next();
-
-    res.set('WWW-Authenticate', 'Basic realm="Social Planner", charset="UTF-8"');
-    res.status(401).send('Precisas da palavra-passe.');
-  });
-}
-
-// ---------- 4. Rotas da API ----------
+// ---------- 3. Autenticação ----------
 
 app.use(express.json()); // faz o servidor perceber os dados em JSON que o site envia
 
+const enderecoSite = () => (process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '');
+
+app.get('/api/auth/config', (_req, res) => {
+  res.json(auth.configuracaoPublica());
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const chaveEmail = email.slice(0, 254);
+  const configuracaoAuth = auth.configuracaoPublica();
+  if (!configuracaoAuth.registoAtivo) {
+    const erro = configuracaoAuth.verificacaoEmailObrigatoria
+      ? 'O registo ainda não está disponível. O servidor precisa de configurar o envio de email.'
+      : 'O registo ainda não está disponível. Configura APP_URL com um endereço HTTPS público.';
+    return res.status(503).json({ erro });
+  }
+  if (
+    !auth.permitirTentativa(`${req.ip}:registo`, 8, 60 * 60 * 1000) ||
+    !auth.permitirTentativa(`${req.ip}:registo:${chaveEmail}`, 3, 60 * 60 * 1000)
+  ) {
+    return res.status(429).json({ erro: 'Foram feitas demasiadas tentativas de registo. Tenta novamente mais tarde.' });
+  }
+
+  if (!configuracaoAuth.verificacaoEmailObrigatoria) {
+    try {
+      let utilizador = await auth.criarContaSemVerificacao(email, req.body?.palavraPasse);
+      if (!utilizador) {
+        const resultado = await auth.autenticarPalavraPasse(email, req.body?.palavraPasse);
+        if (!resultado.valido) return res.status(401).json({ erro: 'Email ou palavra-passe incorretos.' });
+        utilizador = resultado.utilizador;
+      }
+      res.setHeader('Set-Cookie', auth.cookieSessao(auth.criarSessao(utilizador.id)));
+      return res.status(201).json({ autenticado: true });
+    } catch (erro) {
+      if (erro.message.startsWith('Introduz') || erro.message.startsWith('A palavra-passe')) {
+        return res.status(400).json({ erro: erro.message });
+      }
+      console.error(`Não consegui criar a conta: ${erro.message}`);
+      return res.status(500).json({ erro: 'Não consegui criar a conta. Tenta novamente mais tarde.' });
+    }
+  }
+
+  let token;
+  try {
+    token = auth.iniciarRegisto(email);
+  } catch (erro) {
+    if (erro.message.startsWith('Introduz')) return res.status(400).json({ erro: erro.message });
+    console.error(`Não consegui preparar o registo: ${erro.message}`);
+    return res.status(500).json({ erro: 'Não consegui preparar o registo. Tenta novamente mais tarde.' });
+  }
+  if (token) {
+    try {
+      await mail.enviarVerificacao(email, token);
+    } catch (erro) {
+      console.error(`Não consegui enviar o email de registo: ${erro.message}`);
+      return res.status(503).json({ erro: 'Não consegui enviar o email de confirmação. Tenta novamente mais tarde.' });
+    }
+  }
+  res.status(202).json({ mensagem: 'Se este endereço puder ser registado, receberás um email com os próximos passos.' });
+});
+
+app.post('/api/auth/register/complete', async (req, res) => {
+  if (!auth.permitirTentativa(`${req.ip}:concluir-registo`, 20, 15 * 60 * 1000)) {
+    return res.status(429).json({ erro: 'Foram feitas demasiadas tentativas. Tenta novamente mais tarde.' });
+  }
+  try {
+    const utilizador = await auth.concluirRegisto(req.body?.token, req.body?.palavraPasse);
+    if (!utilizador) return res.status(400).json({ erro: 'O link de registo expirou ou já foi usado. Pede um novo email de confirmação.' });
+    res.setHeader('Set-Cookie', auth.cookieSessao(auth.criarSessao(utilizador.id)));
+    res.status(201).json({ autenticado: true });
+  } catch (erro) {
+    if (erro.message.startsWith('A palavra-passe')) return res.status(400).json({ erro: erro.message });
+    console.error(`Não consegui concluir o registo: ${erro.message}`);
+    res.status(500).json({ erro: 'Não consegui ativar a conta. Tenta novamente mais tarde.' });
+  }
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const utilizador = auth.utilizadorDoPedido(req);
+  if (!utilizador) return res.status(401).json({ erro: 'Inicia sessão para continuar.' });
+  res.json(utilizador);
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const chaveEmail = email.slice(0, 254);
+  if (
+    !auth.permitirTentativa(`${req.ip}:login`, 30, 15 * 60 * 1000) ||
+    !auth.permitirTentativa(`${req.ip}:login:${chaveEmail}`, 8, 15 * 60 * 1000)
+  ) {
+    return res.status(429).json({ erro: 'Demasiadas tentativas. Espera 15 minutos antes de tentar novamente.' });
+  }
+  const resultado = await auth.autenticarPalavraPasse(email, req.body?.palavraPasse);
+  if (resultado.naoVerificado) return res.status(403).json({ erro: 'Confirma o teu email antes de iniciar sessão.' });
+  if (!resultado.valido) return res.status(401).json({ erro: 'Email ou palavra-passe incorretos.' });
+
+  res.setHeader('Set-Cookie', auth.cookieSessao(auth.criarSessao(resultado.utilizador.id)));
+  res.json({ autenticado: true });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  auth.terminarSessao(req);
+  res.setHeader('Set-Cookie', auth.cookieSessaoExpirada());
+  res.sendStatus(204);
+});
+
+app.get('/api/auth/google/start', (_req, res) => {
+  try {
+    res.redirect(auth.iniciarLoginGoogle());
+  } catch (erro) {
+    res.status(503).json({ erro: erro.message });
+  }
+});
+
+app.get('/api/auth/google/callback', async (req, res) => {
+  try {
+    const utilizador = await auth.concluirLoginGoogle(req.query.code, req.query.state);
+    res.setHeader('Set-Cookie', auth.cookieSessao(auth.criarSessao(utilizador.id)));
+    res.redirect(enderecoSite());
+  } catch (erro) {
+    const destino = new URL(enderecoSite());
+    destino.searchParams.set('authError', erro.message);
+    res.redirect(destino.toString());
+  }
+});
+
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/auth/')) return next();
+  const utilizador = auth.utilizadorDoPedido(req);
+  if (!utilizador) return res.status(401).json({ erro: 'A tua sessão terminou. Inicia sessão novamente.' });
+  req.utilizador = utilizador;
+  next();
+});
+
+// ---------- 4. Rotas da aplicação ----------
+
 // Diz ao site em que modo estamos (para ele mostrar o aviso certo)
 app.get('/api/modo', (req, res) => {
-  res.json(modo === 'direto' ? { modo, contas: redes.estadoDasLigacoes(), avisos: redes.avisosDeConfiguracao() } : { modo });
+  res.json(modo === 'direto' ? { modo, contas: redes.estadoDasLigacoes(req.utilizador.id), avisos: redes.avisosDeConfiguracao() } : { modo });
 });
 
 // Ver todas as publicações
 app.get('/api/publicacoes', (req, res) => {
-  res.json(lerPublicacoes().map(comEstadoAtual));
+  res.json(store.publicacoesDoUtilizador(req.utilizador.id).map(comEstadoAtual));
 });
 
 // Criar uma publicação
-app.post('/api/publicacoes', async (req, res) => {
+app.post('/api/publicacoes', (req, res) => {
   const dados = req.body;
   const erro = validar(dados);
   if (erro) return res.status(400).json({ erro });
+  if (dados.imagem && !store.mediaDoUtilizador(path.basename(dados.imagem), req.utilizador.id)) {
+    return res.status(400).json({ erro: 'Este ficheiro não pertence à tua conta. Envia-o novamente.' });
+  }
 
   const nova = {
     id: crypto.randomUUID(), // identificador único
     rede: dados.rede,
     legenda: dados.legenda.trim(),
     imagem: dados.imagem || null,
+    tipoMidia: dados.tipoMidia || 'imagem',
+    promoveMarca: Boolean(dados.promoveMarca),
+    parceriaPaga: Boolean(dados.parceriaPaga),
     dataHora: new Date(dados.dataHora).toISOString(),
     estado: 'agendada',
   };
 
   if (modo === 'direto') {
     // O Instagram e o TikTok têm regras (imagem JPEG, conta ligada...): melhor saber já do que à hora de publicar.
-    const problema = redes.verificarAntes(nova);
+    const problema = redes.verificarAntes(nova, req.utilizador.id);
     if (problema) return res.status(400).json({ erro: problema });
   }
-  if (modo === 'swonkie') {
-    try {
-      nova.swonkieId = await swonkie.agendar(nova);
-    } catch (erroSwonkie) {
-      return res.status(502).json({ erro: erroSwonkie.message }); // 502 = falhou a conversa com a Swonkie
-    }
-  }
-
-  guardarPublicacoes([...lerPublicacoes(), nova]);
+  store.guardarPublicacao(req.utilizador.id, nova);
   res.status(201).json(nova);
 });
 
 // Editar uma publicação (só se ainda não foi publicada)
-app.put('/api/publicacoes/:id', async (req, res) => {
-  const publicacoes = lerPublicacoes();
-  const existente = publicacoes.find((p) => p.id === req.params.id);
+app.put('/api/publicacoes/:id', (req, res) => {
+  const existente = store.publicacaoDoUtilizador(req.utilizador.id, req.params.id);
   if (!existente) return res.status(404).json({ erro: 'Publicação não encontrada.' });
   const estado = comEstadoAtual(existente).estado;
   if (estado === 'publicada') return res.status(409).json({ erro: 'Uma publicação já publicada não pode ser editada.' });
@@ -210,71 +275,64 @@ app.put('/api/publicacoes/:id', async (req, res) => {
   const dados = req.body;
   const erro = validar(dados);
   if (erro) return res.status(400).json({ erro });
+  if (dados.imagem && !store.mediaDoUtilizador(path.basename(dados.imagem), req.utilizador.id)) {
+    return res.status(400).json({ erro: 'Este ficheiro não pertence à tua conta. Envia-o novamente.' });
+  }
 
   const editada = {
     ...existente,
     rede: dados.rede,
     legenda: dados.legenda.trim(),
     imagem: dados.imagem || null,
+    tipoMidia: dados.tipoMidia || existente.tipoMidia || 'imagem',
+    promoveMarca: Boolean(dados.promoveMarca),
+    parceriaPaga: Boolean(dados.parceriaPaga),
     dataHora: new Date(dados.dataHora).toISOString(),
   };
 
   if (modo === 'direto') {
-    const problema = redes.verificarAntes(editada);
+    const problema = redes.verificarAntes(editada, req.utilizador.id);
     if (problema) return res.status(400).json({ erro: problema });
     // Uma publicação com erro volta a ficar agendada: é assim que se tenta outra vez.
     Object.assign(editada, { estado: 'agendada', erroMensagem: undefined, tentativas: undefined, proximaTentativa: undefined });
   }
-  if (modo === 'swonkie') {
-    try {
-      const swonkieId = await swonkie.atualizar(existente, editada);
-      if (swonkieId) editada.swonkieId = swonkieId;
-    } catch (erroSwonkie) {
-      return res.status(502).json({ erro: erroSwonkie.message });
-    }
-  }
-
-  // Lê a lista outra vez: enquanto esperávamos pela Swonkie, ela pode ter mudado.
-  guardarPublicacoes(lerPublicacoes().map((p) => (p.id === editada.id ? editada : p)));
+  store.guardarPublicacao(req.utilizador.id, editada);
   res.json(editada);
 });
 
 // Eliminar uma publicação (só se ainda não foi publicada)
-app.delete('/api/publicacoes/:id', async (req, res) => {
-  const publicacoes = lerPublicacoes();
-  const existente = publicacoes.find((p) => p.id === req.params.id);
+app.delete('/api/publicacoes/:id', (req, res) => {
+  const existente = store.publicacaoDoUtilizador(req.utilizador.id, req.params.id);
   if (!existente) return res.status(404).json({ erro: 'Publicação não encontrada.' });
   const estado = comEstadoAtual(existente).estado;
   if (estado === 'publicada') return res.status(409).json({ erro: 'Uma publicação já publicada não pode ser eliminada.' });
   if (estado === 'a-publicar') return res.status(409).json({ erro: 'Esta publicação está a ser publicada neste momento. Espera uns segundos.' });
 
-  if (modo === 'swonkie') {
-    try {
-      await swonkie.eliminar(existente);
-    } catch (erroSwonkie) {
-      return res.status(502).json({ erro: erroSwonkie.message });
-    }
-  }
-
-  guardarPublicacoes(lerPublicacoes().filter((p) => p.id !== existente.id)); // (lê outra vez, como em cima)
+  store.eliminarPublicacao(req.utilizador.id, existente.id);
   res.sendStatus(204); // 204 = feito, sem nada para devolver
 });
 
-// Receber uma imagem: o ficheiro vem no corpo do pedido. Guardamo-lo com um nome nosso
-// (nunca com o nome que veio do computador de quem enviou) e devolvemos o endereço.
-app.post('/api/imagens', express.raw({ type: Object.keys(TIPOS_IMAGEM), limit: '8mb' }), (req, res) => {
-  const extensao = TIPOS_IMAGEM[req.headers['content-type']];
+// Receber uma imagem ou vídeo: guardamos com um nome gerado pelo servidor, nunca o nome original.
+app.post('/api/imagens', express.raw({ type: Object.keys(TIPOS_FICHEIRO), limit: '100mb' }), (req, res) => {
+  const extensao = TIPOS_FICHEIRO[req.headers['content-type']];
   if (!extensao || !Buffer.isBuffer(req.body) || req.body.length === 0) {
-    return res.status(400).json({ erro: 'Escolhe uma imagem JPG, PNG ou WebP.' });
+    return res.status(400).json({ erro: 'Escolhe uma imagem JPG, PNG ou WebP, ou um vídeo MP4.' });
   }
-  // O Instagram só aceita JPEG. O site converte as imagens antes de as enviar; isto confirma que chegou mesmo um JPEG.
-  if (modo === 'direto' && (extensao !== '.jpg' || !redes.eJpeg(req.body))) {
+  if (extensao !== '.mp4' && req.body.length > MAX_IMAGEM) {
+    return res.status(400).json({ erro: 'A imagem é demasiado grande (máximo 8 MB).' });
+  }
+  if (extensao === '.mp4' && (req.body.length > MAX_VIDEO || req.body.toString('ascii', 4, 8) !== 'ftyp')) {
+    return res.status(400).json({ erro: 'O vídeo tem de ser MP4 válido e não pode exceder 100 MB.' });
+  }
+  // O Instagram só aceita JPEG para imagens; o site converte-as antes de as enviar.
+  if (modo === 'direto' && extensao !== '.mp4' && (extensao !== '.jpg' || !redes.eJpeg(req.body))) {
     return res.status(400).json({ erro: 'No modo direto, as imagens têm de ser JPEG. Atualiza a página e tenta outra vez.' });
   }
 
   const nome = crypto.randomUUID() + extensao;
   fs.writeFileSync(path.join(pastaImagens, nome), req.body);
-  res.status(201).json({ url: `/uploads/${nome}` });
+  store.registarMedia(nome, req.utilizador.id);
+  res.status(201).json({ url: `/uploads/${nome}`, tipoMidia: extensao === '.mp4' ? 'video' : 'imagem' });
 });
 
 // ---------- 5. Ligar as contas do Instagram e do TikTok (só no modo direto) ----------
@@ -293,7 +351,7 @@ if (modo === 'direto') {
     const rede = REDE_DO_ENDERECO[req.params.rede];
     if (!rede) return res.status(404).json({ erro: 'Rede desconhecida.' });
     try {
-      res.redirect(redes.comecarLigacao(rede));
+      res.redirect(redes.comecarLigacao(rede, req.utilizador.id));
     } catch (erro) {
       voltarAoSite(res, 'erro', rede, erro.message);
     }
@@ -305,7 +363,7 @@ if (modo === 'direto') {
     if (req.query.error) return voltarAoSite(res, 'cancelada', rede); // a pessoa carregou em "cancelar" na rede
     if (typeof req.query.code !== 'string') return voltarAoSite(res, 'erro', rede, 'A rede não enviou o código de autorização.');
     try {
-      await redes.terminarLigacao(rede, { code: req.query.code, state: req.query.state });
+      await redes.terminarLigacao(rede, { code: req.query.code, state: req.query.state }, req.utilizador.id);
       voltarAoSite(res, 'ok', rede);
     } catch (erro) {
       console.error(`Não consegui ligar o ${rede}: ${erro.message}`);
@@ -316,7 +374,7 @@ if (modo === 'direto') {
   app.delete('/api/connections/:rede', async (req, res) => {
     const rede = REDE_DO_ENDERECO[req.params.rede];
     if (!rede) return res.status(404).json({ erro: 'Rede desconhecida.' });
-    await redes.desligar(rede);
+    await redes.desligar(rede, req.utilizador.id);
     res.sendStatus(204);
   });
 }
@@ -325,6 +383,11 @@ if (modo === 'direto') {
 
 app.use('/uploads', express.static(pastaImagens)); // mostra as imagens guardadas
 app.use(express.static(pastaSite)); // mostra o site (só existe depois de "npm run build")
+
+app.use((erro, _req, res, next) => {
+  if (erro.status === 413) return res.status(413).json({ erro: 'O ficheiro excede o limite de 100 MB.' });
+  next(erro);
+});
 
 // ---------- 7. Publicar à hora marcada (só no modo direto) ----------
 // O Instagram e o TikTok não sabem agendar. Por isso o servidor vê de 30 em 30 segundos se alguma publicação já chegou
@@ -339,19 +402,19 @@ app.use(express.static(pastaSite)); // mostra o site (só existe depois de "npm 
 const ATRASO_MAXIMO = 60 * 60 * 1000; // se o servidor esteve desligado, uma publicação com mais de 1 hora de atraso não sai de surpresa
 const MAX_TENTATIVAS = 3;
 
-async function publicarPublicacao(id) {
-  const p = lerPublicacoes().find((x) => x.id === id);
+async function publicarPublicacao(userId, id) {
+  const p = store.publicacaoDoUtilizador(userId, id);
   if (!p || p.estado !== 'agendada' || new Date(p.dataHora) > new Date()) return; // mudou entretanto (foi editada ou apagada)
 
   if (Date.now() - new Date(p.dataHora) > ATRASO_MAXIMO && !p.tentativas) {
-    mudarPublicacao(id, { estado: 'erro', erroMensagem: 'O servidor esteve desligado à hora marcada e já passou mais de 1 hora, por isso não foi publicada. Escolhe uma hora nova.' });
+    store.guardarPublicacao(userId, { ...p, estado: 'erro', erroMensagem: 'O servidor esteve desligado à hora marcada e já passou mais de 1 hora, por isso não foi publicada. Escolhe uma hora nova.' });
     return;
   }
 
-  mudarPublicacao(id, { estado: 'a-publicar' });
+  store.guardarPublicacao(userId, { ...p, estado: 'a-publicar' });
   try {
-    const { link } = await redes.publicar(p);
-    mudarPublicacao(id, { estado: 'publicada', link: link || undefined, erroMensagem: undefined, tentativas: undefined, proximaTentativa: undefined });
+    const { link } = await redes.publicar(p, userId);
+    store.guardarPublicacao(userId, { ...p, estado: 'publicada', link: link || undefined, erroMensagem: undefined, tentativas: undefined, proximaTentativa: undefined });
   } catch (erro) {
     const conhecido = erro instanceof redes.ErroDaRede;
     const mensagem = conhecido ? erro.message : 'Ocorreu um erro inesperado ao publicar. Vê o terminal do servidor.';
@@ -360,9 +423,9 @@ async function publicarPublicacao(id) {
 
     const tentativas = (p.tentativas || 0) + 1;
     if (erro.temporario && tentativas < MAX_TENTATIVAS) {
-      mudarPublicacao(id, { estado: 'agendada', tentativas, proximaTentativa: new Date(Date.now() + 60_000).toISOString() });
+      store.guardarPublicacao(userId, { ...p, estado: 'agendada', tentativas, proximaTentativa: new Date(Date.now() + 60_000).toISOString() });
     } else {
-      mudarPublicacao(id, { estado: 'erro', erroMensagem: mensagem, tentativas: undefined, proximaTentativa: undefined });
+      store.guardarPublicacao(userId, { ...p, estado: 'erro', erroMensagem: mensagem, tentativas: undefined, proximaTentativa: undefined });
     }
   }
 }
@@ -373,10 +436,10 @@ async function verificarPublicacoes() {
   if (aVerificar) return; // a volta anterior ainda não acabou
   aVerificar = true;
   try {
-    for (const p of lerPublicacoes()) {
+    for (const { userId, publicacao: p } of store.publicacoesDoAgendador()) {
       const jaChegouAHora = p.estado === 'agendada' && new Date(p.dataHora) <= new Date();
       const aEsperarPelaNovaTentativa = p.proximaTentativa && new Date(p.proximaTentativa) > new Date();
-      if (jaChegouAHora && !aEsperarPelaNovaTentativa) await publicarPublicacao(p.id);
+      if (jaChegouAHora && !aEsperarPelaNovaTentativa) await publicarPublicacao(userId, p.id);
     }
   } catch (erro) {
     console.error('Erro no agendador:', erro);
@@ -396,11 +459,10 @@ app.listen(PORT, (erro) => {
   if (modo === 'direto') {
     console.log('Modo direto: as publicações vão para o Instagram/TikTok a sério, à hora marcada.');
     for (const aviso of redes.avisosDeConfiguracao()) console.warn(`Aviso: ${aviso}`);
-    if (swonkie.modoDemonstracao === false) console.warn('Aviso: as chaves da Swonkie são ignoradas no modo direto.');
 
     // Uma publicação que ficou "a-publicar" é de quando o servidor foi desligado a meio: não se sabe se saiu.
-    for (const p of lerPublicacoes().filter((x) => x.estado === 'a-publicar')) {
-      mudarPublicacao(p.id, { estado: 'erro', erroMensagem: 'O servidor foi desligado enquanto publicava. A publicação pode ter saído: confirma na app antes de agendares outra vez.' });
+    for (const { userId, publicacao: p } of store.publicacoesDoAgendador().filter(({ publicacao }) => publicacao.estado === 'a-publicar')) {
+      store.guardarPublicacao(userId, { ...p, estado: 'erro', erroMensagem: 'O servidor foi desligado enquanto publicava. A publicação pode ter saído: confirma na app antes de agendares outra vez.' });
     }
 
     setInterval(verificarPublicacoes, Number(process.env.AGENDADOR_MS) || 30_000); // (AGENDADOR_MS só serve para testes)

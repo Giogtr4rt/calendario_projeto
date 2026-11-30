@@ -8,7 +8,7 @@ import { Icone, SeloRede, FUSO } from './Pecas';
 
 const MAX_LEGENDA = 2200; // limite do Instagram e do TikTok
 const REDES = ['Instagram', 'TikTok'];
-const TIPOS_DE_IMAGEM = 'image/jpeg,image/png,image/webp';
+const TIPOS_DE_FICHEIRO = 'image/jpeg,image/png,image/webp,video/mp4';
 
 const dois = (numero) => String(numero).padStart(2, '0'); // 5 -> "05"
 
@@ -58,6 +58,9 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
         rede: publicacao ? publicacao.rede : 'Instagram',
         legenda: publicacao ? publicacao.legenda : '',
         imagem: publicacao ? publicacao.imagem : null,
+        tipoMidia: publicacao?.tipoMidia || 'imagem',
+        promoveMarca: Boolean(publicacao?.promoveMarca),
+        parceriaPaga: Boolean(publicacao?.parceriaPaga),
         data: campos.data,
         hora: campos.hora, // numa publicação nova, o App já escolheu a hora inicial (dataInicial)
     });
@@ -83,7 +86,15 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
         try {
             // Junta a data e a hora (hora do teu computador) e converte para o formato ISO que o servidor guarda.
             const dataHora = new Date(`${formData.data}T${formData.hora}`).toISOString();
-            await aoGuardar({ rede: formData.rede, legenda: formData.legenda, imagem: formData.imagem, dataHora });
+            await aoGuardar({
+                rede: formData.rede,
+                legenda: formData.legenda,
+                imagem: formData.imagem,
+                tipoMidia: formData.tipoMidia,
+                promoveMarca: formData.promoveMarca,
+                parceriaPaga: formData.parceriaPaga,
+                dataHora,
+            });
         } catch (error) {
             setErro(error.message);
             setAGuardar(false);
@@ -98,9 +109,9 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
         setErro('');
         setAEnviarImagem(true);
         try {
-            const url = await aoEnviarImagem(ficheiro, formData.rede); // (a rede serve para conferir as regras do Instagram)
+            const enviado = await aoEnviarImagem(ficheiro, formData.rede);
             // Versão com função: a pessoa pode ter escrito a legenda enquanto a imagem seguia.
-            setFormData((antigo) => ({ ...antigo, imagem: url }));
+            setFormData((antigo) => ({ ...antigo, imagem: enviado.url, tipoMidia: enviado.tipoMidia }));
         } catch (error) {
             setErro(error.message);
         }
@@ -134,6 +145,11 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                     </div>
 
                     <div className="modal-body">
+                        {publicacao?.estado === 'simulada' && (
+                            <AvisoEstado estado="simulada" icone="relogio" titulo="Simulada">
+                                Esta publicação não foi enviada para a rede social. Liga a conta e usa o modo direto para publicar de verdade.
+                            </AvisoEstado>
+                        )}
                         {publicacao?.estado === 'publicada' && (
                             <AvisoEstado estado="publicada" icone="visto" titulo="Publicada">
                                 Esta publicação já foi publicada e já não pode ser alterada.
@@ -211,21 +227,25 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                 </div>
                             </div>
 
-                            {/* 3. Imagem. Numa publicação que já não se pode alterar só aparece se existir. */}
+                            {/* 3. Ficheiro. Numa publicação que já não se pode alterar só aparece se existir. */}
                             {(!somenteLeitura || formData.imagem) && (
                                 <div>
                                     <div className="form-label">
-                                        Imagem {!somenteLeitura && <span className="rotulo-opcional">{imagemObrigatoria ? '(obrigatória)' : '(opcional)'}</span>}
+                                        Imagem ou vídeo {!somenteLeitura && <span className="rotulo-opcional">{imagemObrigatoria ? '(obrigatório)' : '(opcional)'}</span>}
                                     </div>
 
                                     {formData.imagem ? (
                                         <div className="cartao-imagem">
-                                            <img className="cartao-imagem-miniatura" src={formData.imagem} alt="Pré-visualização" />
+                                            {formData.tipoMidia === 'video' ? (
+                                                <video className="cartao-imagem-miniatura" src={formData.imagem} aria-label="Pré-visualização do vídeo" muted playsInline />
+                                            ) : (
+                                                <img className="cartao-imagem-miniatura" src={formData.imagem} alt="Pré-visualização" />
+                                            )}
                                             <div className="cartao-imagem-info">
-                                                <div className="cartao-imagem-nome">Imagem anexada</div>
+                                                <div className="cartao-imagem-nome">{formData.tipoMidia === 'video' ? 'Vídeo MP4 anexado' : 'Imagem anexada'}</div>
                                                 {!somenteLeitura && (
                                                     <div className="cartao-imagem-meta">
-                                                        {aEnviarImagem ? 'A enviar…' : 'Podes substituí-la ou removê-la.'}
+                                                        {aEnviarImagem ? 'A enviar…' : 'Podes substituir ou remover o ficheiro.'}
                                                     </div>
                                                 )}
                                             </div>
@@ -234,13 +254,13 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                                     {/* Um "label" com aspeto de botão: clicar nele abre a escolha de ficheiro */}
                                                     <label className="btn btn-outline-secondary">
                                                         Substituir
-                                                        <input type="file" className="visually-hidden" accept={TIPOS_DE_IMAGEM} onChange={escolherImagem} />
+                                                        <input type="file" className="visually-hidden" accept={TIPOS_DE_FICHEIRO} onChange={escolherImagem} />
                                                     </label>
                                                     <button
                                                         type="button"
                                                         className="btn btn-outline-secondary botao-icone"
                                                         aria-label="Remover imagem"
-                                                        onClick={() => setFormData({ ...formData, imagem: null })}
+                                                        onClick={() => setFormData({ ...formData, imagem: null, tipoMidia: 'imagem' })}
                                                     >
                                                         <Icone nome="lixo" />
                                                     </button>
@@ -249,17 +269,39 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                         </div>
                                     ) : (
                                         <label className="zona-imagem">
-                                            <input type="file" className="visually-hidden" accept={TIPOS_DE_IMAGEM} onChange={escolherImagem} />
+                                            <input type="file" className="visually-hidden" accept={TIPOS_DE_FICHEIRO} onChange={escolherImagem} />
                                             <span className="zona-imagem-icone">
                                                 <Icone nome="carregar" tamanho={22} />
                                             </span>
-                                            <span className="zona-imagem-titulo">{aEnviarImagem ? 'A enviar…' : 'Escolhe uma imagem'}</span>
+                                            <span className="zona-imagem-titulo">{aEnviarImagem ? 'A enviar…' : 'Escolhe uma imagem ou vídeo'}</span>
                                             <span className="zona-imagem-dica">
-                                                {modo === 'direto' ? 'JPG, PNG ou WebP. Instagram: proporção entre 4:5 e 1,91:1' : 'JPG, PNG ou WebP, até 8 MB'}
+                                                {modo === 'direto' ? 'JPG, PNG, WebP ou MP4 até 100 MB. As imagens são convertidas para JPEG.' : 'JPG, PNG, WebP ou vídeo MP4 até 100 MB'}
                                             </span>
                                             <span className="btn btn-outline-secondary">Escolher ficheiro</span>
                                         </label>
                                     )}
+                                </div>
+                            )}
+
+                            {formData.rede === 'TikTok' && formData.tipoMidia === 'video' && (
+                                <div className="divulgacao-tiktok">
+                                    <div className="form-label">Divulgação no TikTok</div>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked={formData.promoveMarca}
+                                            onChange={(e) => setFormData({ ...formData, promoveMarca: e.target.checked })}
+                                        />
+                                        Este vídeo promove a minha própria marca
+                                    </label>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked={formData.parceriaPaga}
+                                            onChange={(e) => setFormData({ ...formData, parceriaPaga: e.target.checked })}
+                                        />
+                                        Este vídeo é uma parceria paga
+                                    </label>
                                 </div>
                             )}
 

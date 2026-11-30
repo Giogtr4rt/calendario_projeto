@@ -1,7 +1,7 @@
 // Pequenas peças que aparecem em vários sítios do site:
 //   Icone       um ícone
 //   SeloRede    o quadradinho com o logótipo do Instagram ou do TikTok
-//   EstadoChip  a etiqueta "Agendada", "A publicar", "Publicada" ou "Erro"
+//   EstadoChip  a etiqueta "Agendada", "A publicar", "Publicada", "Simulada" ou "Erro"
 //   Logo        o logótipo do Social Planner
 // Aqui também ficam o texto de cada estado e o fuso horário do computador.
 
@@ -14,6 +14,7 @@ export const ESTADOS = {
     agendada: { texto: 'Agendada', icone: 'relogio' },
     'a-publicar': { texto: 'A publicar', icone: 'relogio' },
     publicada: { texto: 'Publicada', icone: 'visto' },
+    simulada: { texto: 'Simulada', icone: 'relogio' },
     erro: { texto: 'Erro', icone: 'alerta' },
 };
 
