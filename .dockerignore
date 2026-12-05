@@ -1,6 +1,6 @@
 # O que o Docker NÃO deve copiar para dentro da imagem
 node_modules
-dist
+.next
 server/data
 server/uploads
 .env

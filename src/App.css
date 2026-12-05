@@ -1,6 +1,6 @@
-/* ---------- 1. Cores e medidas ---------- */
+
+
 :root {
-    /* Azul da marca */
     --azul-50: #f2f4ff;
     --azul-100: #e5e9ff;
     --azul-200: #ccd4ff;
@@ -10,7 +10,6 @@
     --azul-700: #0a27c7;
     --azul-800: #091e95;
 
-    /* Cinzentos (com um toque de azul) */
     --cinza-25: #f8f9fe;
     --cinza-50: #f4f6fd;
     --cinza-100: #eef0f7;
@@ -21,9 +20,8 @@
     --cinza-600: #5b6389;
     --cinza-700: #4b5478;
     --cinza-900: #0d1236;
-    --borda-campo: #8189aa; /* o contorno dos campos (tem contraste suficiente sobre o branco) */
+    --borda-campo: #8189aa;
 
-    /* Estados e erros */
     --verde-100: #dcf5e7;
     --verde-200: #b7e8cd;
     --verde-500: #12a15a;
@@ -33,12 +31,10 @@
     --vermelho-500: #e5304a;
     --vermelho-700: #b3122b;
 
-    /* Redes */
     --instagram-1: #d62976;
     --instagram-2: #7b3fe4;
-    --youtube: #ff0000;
+    --youtube: #e62117;
 
-    /* Cantos e sombras */
     --raio-pequeno: 6px;
     --raio-medio: 10px;
     --raio-grande: 16px;
@@ -47,10 +43,10 @@
     --sombra-foco: 0 0 0 4px rgb(15 49 242 / 20%);
     --sombra-botao: 0 4px 12px rgb(15 49 242 / 28%);
 
-    /* A letra (Plus Jakarta Sans vem do Google Fonts, no index.html; sem internet usa uma parecida) */
-    --letra: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-    /* As variáveis do próprio Bootstrap que mudam o aspeto geral */
+    --letra: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+
     --bs-body-font-family: var(--letra);
     --bs-body-font-size: 14px;
     --bs-body-line-height: 1.571;
@@ -59,13 +55,10 @@
     --bs-border-color: var(--cinza-200);
 }
 
-/* ---------- 2. Bootstrap com o nosso aspeto ---------- */
-
 body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* O Bootstrap põe margens e tamanhos nestes elementos; aqui tiramos para controlarmos nós. */
 h1,
 h2,
 p,
@@ -81,14 +74,12 @@ a {
     text-decoration: none;
 }
 
-/* O anel azul à volta do que está selecionado com o teclado (tecla Tab) */
 :focus-visible {
     outline: 2px solid transparent;
     outline-offset: 2px;
     box-shadow: var(--sombra-foco);
 }
 
-/* Botões: todos com 40 px de altura e cantos redondos */
 .btn {
     --bs-btn-padding-x: 16px;
     --bs-btn-padding-y: 0;
@@ -107,7 +98,6 @@ a {
     white-space: nowrap;
 }
 
-/* Botão principal (azul) */
 .btn-primary {
     --bs-btn-color: #fff;
     --bs-btn-bg: var(--azul-600);
@@ -127,7 +117,6 @@ a {
     box-shadow: none;
 }
 
-/* Botão secundário (branco com contorno) */
 .btn-outline-secondary {
     --bs-btn-color: var(--cinza-900);
     --bs-btn-bg: #fff;
@@ -143,7 +132,6 @@ a {
     --bs-btn-disabled-border-color: var(--cinza-200);
 }
 
-/* Botão de eliminar (vermelho claro) */
 .btn-outline-danger {
     --bs-btn-color: var(--vermelho-700);
     --bs-btn-bg: #fff;
@@ -156,14 +144,12 @@ a {
     --bs-btn-active-border-color: var(--vermelho-200);
 }
 
-/* Botão quadrado só com um ícone */
 .botao-icone {
     width: 36px;
     height: 36px;
     padding: 0;
 }
 
-/* Campos de texto, data e hora */
 .form-label {
     margin-bottom: 8px;
     font: 600 13px/20px var(--letra);
@@ -195,13 +181,10 @@ a {
 textarea.form-control {
     min-height: 144px;
     height: auto;
-    padding: 16px 16px 40px; /* o espaço em baixo é para o contador de caracteres */
+    padding: 16px 16px 40px;
     resize: vertical;
 }
 
-/* ---------- 3. Peças pequenas ---------- */
-
-/* Logótipo */
 .logo {
     display: inline-flex;
     align-items: center;
@@ -238,7 +221,6 @@ textarea.form-control {
     line-height: 20px;
 }
 
-/* O quadradinho com o logótipo da rede (pequeno, médio e grande) */
 .selo {
     display: inline-grid;
     place-items: center;
@@ -265,7 +247,6 @@ textarea.form-control {
     background: var(--youtube);
 }
 
-/* Cada estado tem as suas cores. Quem usa a classe (etiqueta, chip, bolinha, aviso) usa estas variáveis. */
 .estado-agendada,
 .estado-a-publicar {
     --e-fundo: var(--azul-100);
@@ -279,12 +260,6 @@ textarea.form-control {
     --e-texto: var(--verde-700);
     --e-ponto: var(--verde-500);
 }
-.estado-simulada {
-    --e-fundo: var(--cinza-100);
-    --e-borda: var(--cinza-300);
-    --e-texto: var(--cinza-700);
-    --e-ponto: var(--cinza-500);
-}
 .estado-erro {
     --e-fundo: var(--vermelho-100);
     --e-borda: var(--vermelho-200);
@@ -292,7 +267,6 @@ textarea.form-control {
     --e-ponto: var(--vermelho-500);
 }
 
-/* A etiqueta "Agendada" / "Publicada" */
 .estado {
     display: inline-flex;
     align-items: center;
@@ -308,9 +282,6 @@ textarea.form-control {
     white-space: nowrap;
 }
 
-/* ---------- 4. Estrutura da página ---------- */
-/* Telemóvel primeiro. A partir de 1024 px de largura aparece a barra lateral e o calendário completo. */
-
 .app {
     min-height: 100dvh;
 }
@@ -321,10 +292,9 @@ textarea.form-control {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 16px 16px 96px; /* o espaço em baixo é para o botão flutuante "Nova publicação" */
+    padding: 16px 16px 96px;
 }
 
-/* Barra de topo (telemóvel) */
 .barra-topo {
     position: sticky;
     top: 0;
@@ -337,7 +307,6 @@ textarea.form-control {
     background: #fff;
 }
 
-/* Barra lateral (ecrã grande) */
 .barra-lateral {
     display: none;
 }
@@ -401,7 +370,7 @@ textarea.form-control {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: auto; /* empurra esta nota para o fundo da barra */
+    margin-top: auto;
     padding: 12px;
     border-top: 1px solid var(--cinza-200);
     font: 500 12px/16px var(--letra);
@@ -439,8 +408,6 @@ textarea.form-control {
     }
 }
 
-/* ---------- 5. Cabeçalho e avisos ---------- */
-
 .cabecalho {
     display: flex;
     flex-direction: column;
@@ -457,14 +424,14 @@ textarea.form-control {
     gap: 8px;
 }
 .titulo-mes {
-    order: -1; /* no telemóvel, o título fica à esquerda e os botões à direita */
+    order: -1;
     flex: 1;
     font: 700 22px/30px var(--letra);
     letter-spacing: -0.01em;
 }
 .titulo-mes::first-letter,
 .lista-do-dia-titulo::first-letter {
-    text-transform: uppercase; /* "novembro" -> "Novembro" */
+    text-transform: uppercase;
 }
 .cabecalho-ferramentas {
     display: flex;
@@ -489,7 +456,7 @@ textarea.form-control {
     }
 }
 
-/* O filtro "Todas | Instagram | YouTube" */
+
 .filtro {
     display: inline-flex;
     gap: 2px;
@@ -520,7 +487,6 @@ textarea.form-control {
     color: var(--azul-700);
 }
 
-/* Aviso do modo de demonstração */
 .aviso-demo {
     display: flex;
     align-items: flex-start;
@@ -537,10 +503,9 @@ textarea.form-control {
     margin-top: 3px;
 }
 .aviso-demo p + p {
-    margin-top: 4px; /* quando o aviso tem várias linhas (modo direto com avisos) */
+    margin-top: 4px;
 }
 
-/* As contas do Instagram e do YouTube (modo direto): o estado de cada uma e o botão Ligar / Desligar */
 .contas {
     display: flex;
     flex-wrap: wrap;
@@ -579,7 +544,6 @@ textarea.form-control {
     height: 36px;
 }
 
-/* Aviso de erro (na página e dentro do formulário) */
 .aviso-erro {
     display: flex;
     flex-wrap: wrap;
@@ -599,10 +563,6 @@ textarea.form-control {
 .aviso-erro svg {
     flex: none;
 }
-
-/* ---------- 6. Calendário ---------- */
-/* No ecrã grande: uma grelha com as publicações em etiquetas (chips).
-   No telemóvel: os dias só têm bolinhas e a lista do dia escolhido aparece por baixo. */
 
 .calendario {
     overflow: hidden;
@@ -649,13 +609,12 @@ textarea.form-control {
     border-bottom: 0;
 }
 .dia.fora {
-    background: var(--cinza-25); /* dias de outro mês */
+    background: var(--cinza-25);
 }
 .dia.hoje {
     background: var(--azul-50);
 }
 
-/* O número do dia (o de hoje fica num círculo azul) */
 .dia-numero {
     display: inline-grid;
     place-items: center;
@@ -680,7 +639,6 @@ textarea.form-control {
     font-weight: 700;
 }
 
-/* As publicações de um dia (ecrã grande) */
 .dia-etiquetas {
     display: flex;
     flex-direction: column;
@@ -722,7 +680,6 @@ textarea.form-control {
     color: var(--e-ponto);
 }
 
-/* As bolinhas (só no telemóvel) */
 .dia-bolinhas {
     display: none;
     justify-content: center;
@@ -738,11 +695,11 @@ textarea.form-control {
 
 @media (min-width: 1024px) {
     .dia:hover {
-        /* um azul muito leve por cima da cor do dia */
+
         background-image: linear-gradient(rgb(15 49 242 / 3%), rgb(15 49 242 / 3%));
     }
     .dia.passado {
-        cursor: default; /* não se criam publicações no passado */
+        cursor: default;
     }
     .dia.passado:hover {
         background-image: none;
@@ -750,7 +707,7 @@ textarea.form-control {
 }
 
 @media (max-width: 1023.98px) {
-    /* O calendário passa a ser um "mês pequeno": só números e bolinhas */
+
     .calendario {
         padding: 8px;
     }
@@ -791,8 +748,6 @@ textarea.form-control {
         display: flex;
     }
 }
-
-/* ---------- 7. Lista do dia (telemóvel) ---------- */
 
 .lista-do-dia {
     display: none;
@@ -869,7 +824,7 @@ textarea.form-control {
         display: flex;
         margin-top: 8px;
     }
-    /* No telemóvel o botão "Nova publicação" flutua no canto do ecrã */
+
     .btn-nova {
         position: fixed;
         z-index: 30;
@@ -881,9 +836,6 @@ textarea.form-control {
         font-size: 15px;
     }
 }
-
-/* ---------- 8. Janela do formulário ---------- */
-/* A janela é do Bootstrap (modal, modal-dialog, modal-content...). Aqui só mudamos o aspeto. */
 
 .modal {
     --bs-modal-width: 560px;
@@ -900,7 +852,7 @@ textarea.form-control {
     --bs-modal-footer-gap: 12px;
 }
 .fundo-modal {
-    background: rgb(13 18 54 / 48%); /* o fundo escuro por trás da janela */
+    background: rgb(13 18 54 / 48%);
 }
 .modal-content {
     box-shadow: var(--sombra-janela);
@@ -912,19 +864,16 @@ textarea.form-control {
 .modal-body > * + * {
     margin-top: 20px;
 }
-/* Com a janela aberta, a página por trás não se mexe */
 body:has(.fundo-modal) {
     overflow: hidden;
 }
 
-/* Os campos do formulário, uns por baixo dos outros */
 .campos {
     display: flex;
     flex-direction: column;
     gap: 20px;
 }
 
-/* Rede social: dois cartões, cada um com um botão de escolha (radio) */
 .redes-opcoes {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -948,7 +897,7 @@ body:has(.fundo-modal) {
     border-color: var(--cinza-400);
 }
 .rede-opcao input {
-    /* o botão de escolha verdadeiro fica invisível por cima do cartão todo (para o clique e o teclado funcionarem) */
+
     position: absolute;
     inset: 0;
     width: 100%;
@@ -988,7 +937,7 @@ body:has(.fundo-modal) {
 .rede-opcao:has(input:focus-visible) {
     box-shadow: inset 0 0 0 1px var(--azul-600), var(--sombra-foco);
 }
-/* Numa publicação já publicada nada se pode mudar */
+
 .campos:disabled .rede-opcao,
 .campos:disabled .rede-opcao input {
     cursor: default;
@@ -997,7 +946,6 @@ body:has(.fundo-modal) {
     opacity: 0.5;
 }
 
-/* Legenda com o contador de caracteres dentro da caixa */
 .campo-texto {
     position: relative;
 }
@@ -1015,7 +963,6 @@ body:has(.fundo-modal) {
     font-weight: 700;
 }
 
-/* Imagem: a zona para escolher o ficheiro e o cartão da imagem já escolhida */
 .rotulo-opcional {
     font-weight: 400;
     color: var(--cinza-600);
@@ -1095,10 +1042,9 @@ body:has(.fundo-modal) {
     margin-left: auto;
 }
 .btn:has(input:focus-visible) {
-    box-shadow: var(--sombra-foco); /* "Substituir" é um label com aspeto de botão */
+    box-shadow: var(--sombra-foco);
 }
 
-/* A nota por baixo da data e da hora */
 .dica-fuso {
     display: flex;
     align-items: center;
@@ -1108,7 +1054,6 @@ body:has(.fundo-modal) {
     color: var(--cinza-600);
 }
 
-/* O aviso "já foi publicada" */
 .aviso-estado {
     display: flex;
     gap: 12px;
@@ -1142,14 +1087,12 @@ body:has(.fundo-modal) {
 
 @media (max-width: 575.98px) {
     .redes-opcoes {
-        grid-template-columns: 1fr; /* os dois cartões ficam um por baixo do outro */
+        grid-template-columns: 1fr;
     }
     .modal-footer > .btn {
-        flex: 1 1 auto; /* os botões esticam para ocupar a largura toda */
+        flex: 1 1 auto;
     }
 }
-
-/* ---------- 9. Aviso em baixo ("Publicação agendada.") ---------- */
 
 .avisos {
     position: fixed;
@@ -1187,27 +1130,14 @@ body:has(.fundo-modal) {
 
 @media (min-width: 1024px) {
     .avisos {
-        left: calc(50% + 116px); /* ao centro da parte direita (a barra lateral tem 232 px) */
+        left: calc(50% + 116px);
     }
 }
 @media (max-width: 1023.98px) {
     .avisos {
-        bottom: 88px; /* por cima do botão flutuante */
+        bottom: 88px;
     }
 }
-
-/* Quem pediu menos animações no sistema não as vê */
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.001ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.001ms !important;
-    }
-}
-
-/* ---------- Acesso ao planeador ---------- */
 
 .pagina-autenticacao {
     display: grid;
@@ -1604,44 +1534,12 @@ body:has(.fundo-modal) {
         transform: rotate(360deg);
     }
 }
-.sessao-utilizador {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    border-top: 1px solid var(--cinza-200);
-}
-.sessao-utilizador span {
-    overflow: hidden;
-    color: var(--cinza-600);
-    font: 500 11px/16px var(--letra);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.sessao-utilizador button,
-.botao-sair-mobile {
-    align-self: flex-start;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--cinza-600);
-    font: 600 12px/18px var(--letra);
-    cursor: pointer;
-}
-.sessao-utilizador button:hover,
-.botao-sair-mobile:hover {
-    color: var(--azul-700);
-}
-.botao-sair-mobile {
-    margin-left: auto;
-}
 
 @media (max-width: 820px) {
     .pagina-autenticacao {
         grid-template-columns: 1fr;
     }
     .painel-autenticacao {
-        min-height: 100dvh;
         padding: 24px clamp(22px, 8vw, 52px);
     }
     .formulario-autenticacao {
@@ -1651,16 +1549,118 @@ body:has(.fundo-modal) {
         display: none;
     }
 }
-
-@media (min-width: 1024px) {
-    .barra-topo .botao-sair-mobile {
-        display: none;
-    }
-}
-
 @media (max-width: 575.98px) {
     .painel-autenticacao {
         padding-inline: 22px;
     }
 }
 
+.utilizador {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding: 12px;
+    border: 1px solid var(--cinza-200);
+    border-radius: var(--raio-medio);
+    background: var(--cinza-25);
+}
+.utilizador + .fuso {
+    margin-top: 0;
+}
+.utilizador-inicial {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--azul-100);
+    color: var(--azul-700);
+    font: 700 14px/20px var(--letra);
+}
+.utilizador-info {
+    flex: 1;
+    min-width: 0;
+}
+.utilizador-nome,
+.utilizador-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.utilizador-nome {
+    font: 600 13px/20px var(--letra);
+    color: var(--cinza-900);
+}
+.utilizador-email {
+    font: 500 12px/16px var(--letra);
+    color: var(--cinza-600);
+}
+.btn-sair {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+}
+.utilizador-compacto {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 62%;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.utilizador-compacto .utilizador-inicial {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+}
+
+.botao-idioma {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--cinza-200);
+    border-radius: 10px;
+    background: #fff;
+}
+.idioma-opcao {
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--cinza-600);
+    font: 700 12px/18px var(--letra);
+    cursor: pointer;
+}
+.idioma-opcao:hover {
+    color: var(--azul-700);
+}
+.idioma-opcao.ativo {
+    background: var(--azul-600);
+    color: #fff;
+}
+.topo-autenticacao {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.barra-lateral .botao-idioma {
+    align-self: flex-start;
+    margin: 0 12px 12px;
+}
+.idioma-topo {
+    margin-left: auto;
+}
+.idioma-topo + .utilizador-compacto {
+    margin-left: 10px;
+}

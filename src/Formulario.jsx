@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import { useIdioma } from './idioma';
 import { Icone, SeloRede, FUSO } from './Pecas';
 
-const MAX_LEGENDA = 2200;
+const MAX_LEGENDA = { Instagram: 2200, YouTube: 5000 };
+const MAX_TITULO = 100;
 const REDES = ['Instagram', 'YouTube'];
-const TIPOS_DE_FICHEIRO = 'image/jpeg,image/png,image/webp,video/mp4';
+const TIPOS_DE_IMAGEM = 'image/jpeg,image/png,image/webp';
+const TIPOS_DE_VIDEO = 'video/mp4,video/quicktime,video/webm';
+const eVideo = (url) => /\.(mp4|mov|webm)$/.test(url || '');
 
-const dois = (numero) => String(numero).padStart(2, '0'); // 5 -> "05"
+const dois = (numero) => String(numero).padStart(2, '0');
 
 function AvisoEstado({ estado, icone, titulo, children }) {
     return (
@@ -21,7 +25,6 @@ function AvisoEstado({ estado, icone, titulo, children }) {
     );
 }
 
-// Transforma uma data nos textos dos campos de data e hora.
 function paraCampos(data) {
     return {
         data: `${data.getFullYear()}-${dois(data.getMonth() + 1)}-${dois(data.getDate())}`,
@@ -29,7 +32,6 @@ function paraCampos(data) {
     };
 }
 
-// A próxima hora certa (15:20 -> 16:00). Uma publicação com erro já passou da hora, por isso sugerimos esta para tentar outra vez.
 function proximaHora() {
     const data = new Date(Date.now() + 60 * 60 * 1000);
     data.setMinutes(0, 0, 0);
@@ -37,28 +39,29 @@ function proximaHora() {
 }
 
 function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEnviarImagem, aoFechar }) {
-    const imagemObrigatoria = modo === 'direto';
-    // Uma publicação já publicada, ou que está a ser enviada neste momento, só se pode ver.
+    const { t, doServidor } = useIdioma();
+    const imagemObrigatoria = modo === 'swonkie' || modo === 'direto';
     const somenteLeitura = publicacao?.estado === 'publicada' || publicacao?.estado === 'a-publicar';
     const comErro = publicacao?.estado === 'erro';
-    let dataDoFormulario = dataInicial; // publicação nova: o dia escolhido no calendário
+    let dataDoFormulario = dataInicial;
     if (publicacao) dataDoFormulario = comErro ? proximaHora() : new Date(publicacao.dataHora);
     const campos = paraCampos(dataDoFormulario);
-    const hojeTexto = paraCampos(new Date()).data; // o campo da data não deixa escolher dias que já passaram
+    const hojeTexto = paraCampos(new Date()).data;
 
     const [formData, setFormData] = useState({
         rede: publicacao ? publicacao.rede : 'Instagram',
+        titulo: publicacao?.titulo || '',
         legenda: publicacao ? publicacao.legenda : '',
         imagem: publicacao ? publicacao.imagem : null,
-        tipoMidia: publicacao?.tipoMidia || 'imagem',
-        promoveMarca: Boolean(publicacao?.promoveMarca),
-        parceriaPaga: Boolean(publicacao?.parceriaPaga),
         data: campos.data,
-        hora: campos.hora, // numa publicação nova, o App já escolheu a hora inicial (dataInicial)
+        hora: campos.hora,
     });
     const [erro, setErro] = useState('');
-    const [aGuardar, setAGuardar] = useState(false); // evita carregar duas vezes em "Agendar"
-    const [aEnviarImagem, setAEnviarImagem] = useState(false); // só se pode guardar quando a imagem já chegou
+    const eYoutube = formData.rede === 'YouTube';
+    const maxLegenda = MAX_LEGENDA[formData.rede];
+    const ficheiroNome = eYoutube ? t('video') : t('imagem');
+    const [aGuardar, setAGuardar] = useState(false);
+    const [aEnviarImagem, setAEnviarImagem] = useState(false);
 
     useEffect(() => {
         function teclaCarregada(e) {
@@ -69,58 +72,46 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
     }, [aoFechar]);
 
     async function handleSubmit(e) {
-        e.preventDefault(); // impede o recarregamento da página
+        e.preventDefault();
         setErro('');
         setAGuardar(true);
         try {
-            // Junta a data e a hora (hora do teu computador) e converte para o formato ISO que o servidor guarda.
             const dataHora = new Date(`${formData.data}T${formData.hora}`).toISOString();
-            await aoGuardar({
-                rede: formData.rede,
-                legenda: formData.legenda,
-                imagem: formData.imagem,
-                tipoMidia: formData.tipoMidia,
-                promoveMarca: formData.promoveMarca,
-                parceriaPaga: formData.parceriaPaga,
-                dataHora,
-            });
+            await aoGuardar({ rede: formData.rede, titulo: eYoutube ? formData.titulo : undefined, legenda: formData.legenda, imagem: formData.imagem, dataHora });
         } catch (error) {
-            setErro(error.message);
+            setErro(doServidor(error.message));
             setAGuardar(false);
         }
     }
 
-    // Quando se escolhe uma imagem, envia-a logo para o servidor e guarda o endereço que ele devolve.
     async function escolherImagem(e) {
         const ficheiro = e.target.files[0];
-        e.target.value = ''; // permite escolher o mesmo ficheiro outra vez
+        e.target.value = '';
         if (!ficheiro) return;
         setErro('');
         setAEnviarImagem(true);
         try {
-            const enviado = await aoEnviarImagem(ficheiro, formData.rede);
-            // Versão com função: a pessoa pode ter escrito a legenda enquanto a imagem seguia.
-            setFormData((antigo) => ({ ...antigo, imagem: enviado.url, tipoMidia: enviado.tipoMidia }));
+            const url = await aoEnviarImagem(ficheiro, formData.rede);
+            setFormData((antigo) => ({ ...antigo, imagem: url }));
         } catch (error) {
-            setErro(error.message);
+            setErro(doServidor(error.message));
         }
         setAEnviarImagem(false);
     }
 
     async function eliminar() {
-        if (!window.confirm('Eliminar esta publicação?')) return;
+        if (!window.confirm(t('eliminarPergunta'))) return;
         try {
             await aoEliminar();
         } catch (error) {
-            setErro(error.message);
+            setErro(doServidor(error.message));
         }
     }
 
-    let titulo = 'Nova publicação';
-    if (publicacao) titulo = somenteLeitura ? 'Publicação' : 'Editar publicação';
+    let titulo = t('novaPublicacao');
+    if (publicacao) titulo = somenteLeitura ? t('publicacao') : t('editarPublicacao');
 
     return (
-        // O fundo escuro e a janela são classes do Bootstrap (modal, modal-dialog, modal-content...).
         <div className="modal d-block fundo-modal" role="dialog" aria-modal="true" aria-labelledby="titulo-formulario">
             <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                 <form className="modal-content" onSubmit={handleSubmit}>
@@ -128,38 +119,33 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                         <h2 className="modal-title" id="titulo-formulario">
                             {titulo}
                         </h2>
-                        <button type="button" className="btn btn-outline-secondary botao-icone ms-auto" aria-label="Fechar" onClick={aoFechar}>
+                        <button type="button" className="btn btn-outline-secondary botao-icone ms-auto" aria-label={t('fechar')} onClick={aoFechar}>
                             <Icone nome="fechar" />
                         </button>
                     </div>
 
                     <div className="modal-body">
-                        {publicacao?.estado === 'simulada' && (
-                            <AvisoEstado estado="simulada" icone="relogio" titulo="Simulada">
-                                Esta publicação não foi enviada para a rede social. Liga a conta e usa o modo direto para publicar de verdade.
-                            </AvisoEstado>
-                        )}
                         {publicacao?.estado === 'publicada' && (
-                            <AvisoEstado estado="publicada" icone="visto" titulo="Publicada">
-                                Esta publicação já foi publicada e já não pode ser alterada.
+                            <AvisoEstado estado="publicada" icone="visto" titulo={t('publicada')}>
+                                {t('jaPublicada')}
                                 {publicacao.link?.startsWith('https://') && (
                                     <>
                                         {' '}
                                         <a href={publicacao.link} target="_blank" rel="noreferrer">
-                                            Ver na rede social
+                                            {t('verNaRede')}
                                         </a>
                                     </>
                                 )}
                             </AvisoEstado>
                         )}
                         {publicacao?.estado === 'a-publicar' && (
-                            <AvisoEstado estado="a-publicar" icone="relogio" titulo="A publicar">
-                                Esta publicação está a ser enviada neste momento. Fecha esta janela e espera uns segundos.
+                            <AvisoEstado estado="a-publicar" icone="relogio" titulo={t('a-publicar')}>
+                                {t('aPublicarTexto')}
                             </AvisoEstado>
                         )}
                         {publicacao?.estado === 'erro' && (
-                            <AvisoEstado estado="erro" icone="alerta" titulo="Não foi publicada">
-                                {publicacao.erroMensagem} Para tentar outra vez, confirma a data e a hora (já sugeri a próxima hora certa) e carrega em «Agendar outra vez».
+                            <AvisoEstado estado="erro" icone="alerta" titulo={t('naoFoiPublicada')}>
+                                {doServidor(publicacao.erroMensagem)} {t('paraTentar')}
                             </AvisoEstado>
                         )}
 
@@ -170,12 +156,11 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                             </div>
                         )}
 
-                        {/* O fieldset desativa todos os campos de uma vez quando a publicação já não se pode alterar */}
                         <fieldset className="campos" disabled={somenteLeitura}>
-                            {/* 1. Rede social: dois cartões com um botão de escolha (radio) em cada um */}
+
                             <div>
                                 <div className="form-label" id="rotulo-rede">
-                                    Rede social
+                                    {t('redeSocial')}
                                 </div>
                                 <div className="redes-opcoes" role="radiogroup" aria-labelledby="rotulo-rede">
                                     {REDES.map((rede) => (
@@ -185,7 +170,11 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                                 name="rede"
                                                 value={rede}
                                                 checked={formData.rede === rede}
-                                                onChange={(e) => setFormData({ ...formData, rede: e.target.value })}
+                                                onChange={(e) => {
+                                                    const rede = e.target.value;
+                                                    const serve = !formData.imagem || eVideo(formData.imagem) === (rede === 'YouTube');
+                                                    setFormData({ ...formData, rede, imagem: serve ? formData.imagem : null });
+                                                }}
                                             />
                                             <SeloRede rede={rede} tamanho="grande" />
                                             <span className="rede-opcao-nome">{rede}</span>
@@ -195,61 +184,76 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                 </div>
                             </div>
 
-                            {/* 2. Legenda, com o contador de caracteres dentro da caixa */}
+                            {eYoutube && (
+                                <div>
+                                    <label className="form-label" htmlFor="titulo">
+                                        {t('tituloCampo')}
+                                    </label>
+                                    <input
+                                        id="titulo"
+                                        className="form-control"
+                                        maxLength={MAX_TITULO}
+                                        value={formData.titulo}
+                                        onChange={(e) => setFormData({ ...formData, titulo: e.target.value })}
+                                        required
+                                        autoFocus={!somenteLeitura}
+                                    />
+                                </div>
+                            )}
+
                             <div>
                                 <label className="form-label" htmlFor="legenda">
-                                    Legenda
+                                    {eYoutube ? t('descricao') : t('legenda')}
                                 </label>
                                 <div className="campo-texto">
                                     <textarea
                                         id="legenda"
                                         className="form-control"
-                                        maxLength={MAX_LEGENDA}
+                                        maxLength={maxLegenda}
                                         value={formData.legenda}
                                         onChange={(e) => setFormData({ ...formData, legenda: e.target.value })}
                                         required
-                                        autoFocus={!somenteLeitura}
+                                        autoFocus={!somenteLeitura && !eYoutube}
                                     ></textarea>
-                                    <span className={formData.legenda.length === MAX_LEGENDA ? 'contador cheio' : 'contador'}>
-                                        {formData.legenda.length} / {MAX_LEGENDA}
+                                    <span className={formData.legenda.length === maxLegenda ? 'contador cheio' : 'contador'}>
+                                        {formData.legenda.length} / {maxLegenda}
                                     </span>
                                 </div>
                             </div>
 
-                            {/* 3. Ficheiro. Numa publicação que já não se pode alterar só aparece se existir. */}
                             {(!somenteLeitura || formData.imagem) && (
                                 <div>
                                     <div className="form-label">
-                                        Imagem ou vídeo {!somenteLeitura && <span className="rotulo-opcional">{imagemObrigatoria ? '(obrigatório)' : '(opcional)'}</span>}
+                                        {ficheiroNome} {!somenteLeitura && <span className="rotulo-opcional">{imagemObrigatoria ? t('obrigatoria') : t('opcional')}</span>}
                                     </div>
 
                                     {formData.imagem ? (
                                         <div className="cartao-imagem">
-                                            {formData.tipoMidia === 'video' ? (
-                                                <video className="cartao-imagem-miniatura" src={formData.imagem} aria-label="Pré-visualização do vídeo" muted playsInline />
+                                            {eVideo(formData.imagem) ? (
+                                                <video className="cartao-imagem-miniatura" src={formData.imagem} muted preload="metadata" />
                                             ) : (
-                                                <img className="cartao-imagem-miniatura" src={formData.imagem} alt="Pré-visualização" />
+                                                <img className="cartao-imagem-miniatura" src={formData.imagem} alt={t('preVisualizacao')} />
                                             )}
                                             <div className="cartao-imagem-info">
-                                                <div className="cartao-imagem-nome">{formData.tipoMidia === 'video' ? 'Vídeo MP4 anexado' : 'Imagem anexada'}</div>
+                                                <div className="cartao-imagem-nome">{t('anexado', { ficheiro: ficheiroNome })}</div>
                                                 {!somenteLeitura && (
                                                     <div className="cartao-imagem-meta">
-                                                        {aEnviarImagem ? 'A enviar…' : 'Podes substituir ou remover o ficheiro.'}
+                                                        {aEnviarImagem ? t('aEnviar') : t('podesSubstituir')}
                                                     </div>
                                                 )}
                                             </div>
                                             {!somenteLeitura && (
                                                 <div className="cartao-imagem-acoes">
-                                                    {/* Um "label" com aspeto de botão: clicar nele abre a escolha de ficheiro */}
+
                                                     <label className="btn btn-outline-secondary">
-                                                        Substituir
-                                                        <input type="file" className="visually-hidden" accept={TIPOS_DE_FICHEIRO} onChange={escolherImagem} />
+                                                        {t('substituir')}
+                                                        <input type="file" className="visually-hidden" accept={eYoutube ? TIPOS_DE_VIDEO : TIPOS_DE_IMAGEM} onChange={escolherImagem} />
                                                     </label>
                                                     <button
                                                         type="button"
                                                         className="btn btn-outline-secondary botao-icone"
-                                                        aria-label="Remover imagem"
-                                                        onClick={() => setFormData({ ...formData, imagem: null, tipoMidia: 'imagem' })}
+                                                        aria-label={t('remover', { ficheiro: ficheiroNome.toLowerCase() })}
+                                                        onClick={() => setFormData({ ...formData, imagem: null })}
                                                     >
                                                         <Icone nome="lixo" />
                                                     </button>
@@ -258,26 +262,25 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                         </div>
                                     ) : (
                                         <label className="zona-imagem">
-                                            <input type="file" className="visually-hidden" accept={TIPOS_DE_FICHEIRO} onChange={escolherImagem} />
+                                            <input type="file" className="visually-hidden" accept={eYoutube ? TIPOS_DE_VIDEO : TIPOS_DE_IMAGEM} onChange={escolherImagem} />
                                             <span className="zona-imagem-icone">
                                                 <Icone nome="carregar" tamanho={22} />
                                             </span>
-                                            <span className="zona-imagem-titulo">{aEnviarImagem ? 'A enviar…' : 'Escolhe uma imagem ou vídeo'}</span>
+                                            <span className="zona-imagem-titulo">{aEnviarImagem ? t('aEnviar') : eYoutube ? t('escolheVideo') : t('escolheImagem')}</span>
                                             <span className="zona-imagem-dica">
-                                                {modo === 'direto' ? 'JPG, PNG, WebP ou MP4 até 100 MB. As imagens são convertidas para JPEG.' : 'JPG, PNG, WebP ou vídeo MP4 até 100 MB'}
+                                                {eYoutube ? t('dicaVideo') : modo === 'direto' ? t('dicaImagemDireto') : t('dicaImagem')}
                                             </span>
-                                            <span className="btn btn-outline-secondary">Escolher ficheiro</span>
+                                            <span className="btn btn-outline-secondary">{t('escolherFicheiro')}</span>
                                         </label>
                                     )}
                                 </div>
                             )}
 
-                            {/* 4. Data e hora */}
                             <div>
                                 <div className="row g-3">
                                     <div className="col-6">
                                         <label className="form-label" htmlFor="data">
-                                            Data
+                                            {t('data')}
                                         </label>
                                         <input
                                             id="data"
@@ -291,7 +294,7 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                     </div>
                                     <div className="col-6">
                                         <label className="form-label" htmlFor="hora">
-                                            Hora
+                                            {t('hora')}
                                         </label>
                                         <input
                                             id="hora"
@@ -305,7 +308,7 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                                 </div>
                                 <p className="dica-fuso">
                                     <Icone nome="relogio" tamanho={14} />
-                                    Hora do teu computador ({FUSO})
+                                    {t('horaComputador', { fuso: FUSO })}
                                 </p>
                             </div>
                         </fieldset>
@@ -315,15 +318,15 @@ function Formulario({ publicacao, dataInicial, modo, aoGuardar, aoEliminar, aoEn
                         {publicacao && !somenteLeitura && (
                             <button type="button" className="btn btn-outline-danger me-auto" onClick={eliminar}>
                                 <Icone nome="lixo" tamanho={16} />
-                                Eliminar
+                                {t('eliminar')}
                             </button>
                         )}
                         <button type="button" className="btn btn-outline-secondary" onClick={aoFechar} autoFocus={somenteLeitura}>
-                            {somenteLeitura ? 'Fechar' : 'Cancelar'}
+                            {somenteLeitura ? t('fechar') : t('cancelar')}
                         </button>
                         {!somenteLeitura && (
                             <button className="btn btn-primary" disabled={aGuardar || aEnviarImagem}>
-                                {comErro ? 'Agendar outra vez' : publicacao ? 'Guardar alterações' : 'Agendar publicação'}
+                                {comErro ? t('agendarOutraVez') : publicacao ? t('guardarAlteracoes') : t('agendarPublicacao')}
                             </button>
                         )}
                     </div>

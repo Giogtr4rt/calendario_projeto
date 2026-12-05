@@ -1,14 +1,14 @@
+import { useIdioma } from './idioma';
+
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export const ESTADOS = {
-    agendada: { texto: 'Agendada', icone: 'relogio' },
-    'a-publicar': { texto: 'A publicar', icone: 'relogio' },
-    publicada: { texto: 'Publicada', icone: 'visto' },
-    simulada: { texto: 'Simulada', icone: 'relogio' },
-    erro: { texto: 'Erro', icone: 'alerta' },
+    agendada: { icone: 'relogio' },
+    'a-publicar': { icone: 'relogio' },
+    publicada: { icone: 'visto' },
+    erro: { icone: 'alerta' },
 };
 
-// ---------- Ícones ----------
 const DESENHOS = {
     'seta-esquerda': <polyline points="15 18 9 12 15 6" />,
     'seta-direita': <polyline points="9 18 15 12 9 6" />,
@@ -59,7 +59,6 @@ const DESENHOS = {
             <line x1="12" y1="16" x2="12.01" y2="16" />
         </>
     ),
-    // O "brilho" (a estrela do logótipo) é preenchido; todos os outros são só linhas.
     brilho: <path d="M12 2C12.8 8 16 11.2 22 12C16 12.8 12.8 16 12 22C11.2 16 8 12.8 2 12C8 11.2 11.2 8 12 2Z" />,
 };
 
@@ -82,15 +81,12 @@ export function Icone({ nome, tamanho = 20, espessura = 2 }) {
     );
 }
 
-// ---------- Selo da rede ----------
 const LOGOTIPOS = {
     Instagram:
         'M224.1 141c-63.6 0-114.9 51.3-114.9 114.9s51.3 114.9 114.9 114.9S339 319.5 339 255.9 287.7 141 224.1 141zm0 189.6c-41.1 0-74.7-33.5-74.7-74.7s33.5-74.7 74.7-74.7 74.7 33.5 74.7 74.7-33.6 74.7-74.7 74.7zm146.4-194.3c0 14.9-12 26.8-26.8 26.8-14.9 0-26.8-12-26.8-26.8s12-26.8 26.8-26.8 26.8 12 26.8 26.8zm76.1 27.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9 0-35.8 1.7-67.6 9.9-93.9 36.1s-34.4 58-36.2 93.9c-2.1 37-2.1 147.9 0 184.9 1.7 35.9 9.9 67.7 36.2 93.9s58 34.4 93.9 36.2c37 2.1 147.9 2.1 184.9 0 35.9-1.7 67.7-9.9 93.9-36.2 26.2-26.2 34.4-58 36.2-93.9 2.1-37 2.1-147.8 0-184.8zM398.8 388c-7.8 19.6-22.9 34.7-42.6 42.6-29.5 11.7-99.5 9-132.1 9s-102.7 2.6-132.1-9c-19.6-7.8-34.7-22.9-42.6-42.6-11.7-29.5-9-99.5-9-132.1s-2.6-102.7 9-132.1c7.8-19.6 22.9-34.7 42.6-42.6 29.5-11.7 99.5-9 132.1-9s102.7-2.6 132.1 9c19.6 7.8 34.7 22.9 42.6 42.6 11.7 29.5 9 99.5 9 132.1s2.7 102.7-9 132.1z',
-    YouTube:
-        'M224 91c-22.1 0-43.8 1.1-64.9 3.1-42.3 4-75.2 36.9-79.2 79.2-3.9 40.8-3.9 81.6 0 122.4 4 42.3 36.9 75.2 79.2 79.2 21.1 2 42.8 3.1 64.9 3.1s43.8-1.1 64.9-3.1c42.3-4 75.2-36.9 79.2-79.2 3.9-40.8 3.9-81.6 0-122.4-4-42.3-36.9-75.2-79.2-79.2C267.8 92.1 246.1 91 224 91zm-44 89 92 76-92 76V180z',
+    YouTube: 'M24 190a70 70 0 0 1 70-70h260a70 70 0 0 1 70 70v132a70 70 0 0 1-70 70H94a70 70 0 0 1-70-70zM180 195v122l110-61z',
 };
 
-// Tamanho do logótipo dentro do selo (o tamanho do selo está no App.css)
 const TAMANHO_DO_LOGOTIPO = { pequeno: 10, medio: 14, grande: 22 };
 
 export function SeloRede({ rede, tamanho = 'medio' }) {
@@ -103,18 +99,16 @@ export function SeloRede({ rede, tamanho = 'medio' }) {
     );
 }
 
-// ---------- Etiqueta de estado ----------
-// O estado aparece sempre com cor, ícone e texto (nunca só com a cor).
 export function EstadoChip({ estado }) {
+    const { t } = useIdioma();
     return (
         <span className={`estado estado-${estado}`}>
             <Icone nome={ESTADOS[estado].icone} tamanho={12} espessura={2.5} />
-            {ESTADOS[estado].texto}
+            {t(estado)}
         </span>
     );
 }
 
-// ---------- Logótipo ----------
 export function Logo({ compacto = false }) {
     return (
         <span className={compacto ? 'logo logo-compacto' : 'logo'}>

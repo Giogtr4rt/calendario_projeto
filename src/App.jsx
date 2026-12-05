@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
-import './App.css';
-import AuthPage from './AuthPage';
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
 import Calendario from './Calendario';
 import Formulario from './Formulario';
+import { useIdioma, BotaoIdioma } from './idioma';
+import Entrar, { EcraDeEspera } from './Entrar';
 import { Icone, SeloRede, EstadoChip, Logo, FUSO } from './Pecas';
 
 const REDES = ['Instagram', 'YouTube'];
 const FILTROS = ['Todas', ...REDES];
 const SEM_SERVIDOR = 'Não consegui falar com o servidor. Está a correr?';
-const MAX_IMAGEM = 8 * 1024 * 1024; // 8 MB (o mesmo limite do servidor)
+const MAX_IMAGEM = 8 * 1024 * 1024;
 const MAX_VIDEO = 100 * 1024 * 1024;
-const ECRA_GRANDE = 1024; // a partir desta largura (em píxeis) aparece a barra lateral e o calendário completo
+const ECRA_GRANDE = 1024;
+
+let quandoSemSessao = null;
 
 function inicioDeHoje() {
     const agora = new Date();
@@ -22,28 +26,25 @@ function eDesteMes(data) {
     return data.getFullYear() === agora.getFullYear() && data.getMonth() === agora.getMonth();
 }
 
-// No modo direto, o Instagram só aceita imagens JPEG. Esta função converte a imagem
-// escolhida para JPEG, com 1440 píxeis de largura no máximo (o que o Instagram usa), e confere as regras do Instagram.
-async function paraJpeg(ficheiro, rede) {
+async function paraJpeg(ficheiro, rede, t) {
     let imagem;
     try {
         imagem = await createImageBitmap(ficheiro);
     } catch {
-        throw new Error('Não consegui ler esta imagem. Escolhe um ficheiro JPG, PNG ou WebP.');
+        throw new Error(t('imagemNaoLi'));
     }
     const escala = Math.min(1, 1440 / imagem.width);
     const largura = Math.round(imagem.width * escala);
     const altura = Math.round(imagem.height * escala);
 
     if (rede === 'Instagram') {
-        if (largura < 320) throw new Error(`A imagem é demasiado pequena (${largura} px de largura; o Instagram pede pelo menos 320 px).`);
+        if (largura < 320) throw new Error(t('imagemPequena', { largura }));
         const proporcao = largura / altura;
         if (proporcao < 0.795 || proporcao > 1.915) {
-            throw new Error(`A imagem tem ${largura}×${altura} px; o Instagram só aceita proporções entre 4:5 e 1,91:1. Corta a imagem e tenta outra vez.`);
+            throw new Error(t('imagemProporcao', { largura, altura }));
         }
     }
 
-    // Desenha a imagem numa "tela" e pede-lhe um JPEG. O JPEG não tem transparência: o que era transparente fica branco.
     const tela = document.createElement('canvas');
     tela.width = largura;
     tela.height = altura;
@@ -52,7 +53,7 @@ async function paraJpeg(ficheiro, rede) {
     desenho.fillRect(0, 0, largura, altura);
     desenho.drawImage(imagem, 0, 0, largura, altura);
     return new Promise((resolver, rejeitar) => {
-        tela.toBlob((jpeg) => (jpeg ? resolver(jpeg) : rejeitar(new Error('Não consegui converter a imagem para JPEG.'))), 'image/jpeg', 0.9);
+        tela.toBlob((jpeg) => (jpeg ? resolver(jpeg) : rejeitar(new Error(t('imagemJpeg')))), 'image/jpeg', 0.9);
     });
 }
 
@@ -61,17 +62,13 @@ async function pedir(url, opcoes) {
     try {
         resposta = await fetch(url, opcoes);
     } catch {
-        throw new Error(SEM_SERVIDOR); // o servidor não respondeu (provavelmente está desligado)
+        throw new Error(SEM_SERVIDOR);
     }
-    if (resposta.status === 204) return null; // 204 = feito, sem nada para devolver (acontece ao eliminar)
+    if (resposta.status === 204) return null;
 
     const dados = await resposta.json().catch(() => ({}));
-    if (!resposta.ok) {
-        const erro = new Error(dados.erro || SEM_SERVIDOR);
-        erro.status = resposta.status;
-        if (resposta.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('sessao-expirada'));
-        throw erro;
-    }
+    if (resposta.status === 401) quandoSemSessao?.();
+    if (!resposta.ok) throw new Error(dados.erro || SEM_SERVIDOR);
     return dados;
 }
 
@@ -79,170 +76,98 @@ function pedidoJson(metodo, dados) {
     return { method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) };
 }
 
-function App() {
+function useEcraGrande() {
+    const consulta = `(min-width: ${ECRA_GRANDE}px)`;
+    const [grande, setGrande] = useState(() => window.matchMedia(consulta).matches);
+    useEffect(() => {
+        const lista = window.matchMedia(consulta);
+        const atualizar = () => setGrande(lista.matches);
+        lista.addEventListener('change', atualizar);
+        return () => lista.removeEventListener('change', atualizar);
+    }, [consulta]);
+    return grande;
+}
+
+function Utilizador({ utilizador, aoSair, compacto }) {
+    const { t } = useIdioma();
+    const [aSair, setASair] = useState(false);
+    return (
+        <div className={compacto ? 'utilizador utilizador-compacto' : 'utilizador'}>
+            <span className="utilizador-inicial" aria-hidden="true">
+                {utilizador.nome.trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="utilizador-info">
+                <div className="utilizador-nome">{utilizador.nome}</div>
+                {!compacto && <div className="utilizador-email">{utilizador.email}</div>}
+            </div>
+            <button
+                type="button"
+                className="btn btn-outline-secondary btn-sair"
+                disabled={aSair}
+                onClick={() => {
+                    setASair(true);
+                    aoSair();
+                }}
+            >
+                {t('sair')}
+            </button>
+        </div>
+    );
+}
+
+function Planeador({ utilizador, aoSair, aoPerderSessao }) {
+    const { t, doServidor, locale } = useIdioma();
     const hoje = new Date();
+    const ecraGrande = useEcraGrande();
 
-    const [mes, setMes] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1)); // o dia 1 do mês que se vê
+    useEffect(() => {
+        quandoSemSessao = aoPerderSessao;
+        return () => {
+            quandoSemSessao = null;
+        };
+    }, [aoPerderSessao]);
+
+    const [mes, setMes] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
     const [diaSelecionado, setDiaSelecionado] = useState(hoje);
-    const [filtro, setFiltro] = useState('Todas'); // 'Todas', 'Instagram' ou 'YouTube'
+    const [filtro, setFiltro] = useState('Todas');
     const [publicacoes, setPublicacoes] = useState([]);
-    const [modo, setModo] = useState(null); // 'demonstracao' ou 'direto'
-    const [contas, setContas] = useState(null); // só no modo direto: o estado da ligação ao Instagram e ao YouTube
-    const [avisosDoModo, setAvisosDoModo] = useState([]); // só no modo direto: o que falta no ficheiro .env
-    const [utilizador, setUtilizador] = useState(null);
-    const [aVerificarSessao, setAVerificarSessao] = useState(true);
-    const [registoAtivo, setRegistoAtivo] = useState(false);
-    const [verificacaoEmailObrigatoria, setVerificacaoEmailObrigatoria] = useState(true);
-    const [configuracaoCarregada, setConfiguracaoCarregada] = useState(false);
-    const [googleAtivo, setGoogleAtivo] = useState(false);
-    const [erroAutenticacao, setErroAutenticacao] = useState('');
-    const [tokenRegisto] = useState(() => {
-        const parametros = new URLSearchParams(window.location.search);
-        return parametros.get('completeRegistration') || '';
-    });
-    const [formulario, setFormulario] = useState(null); // null = janela fechada; senão { publicacao, dataInicial }
+    const [modo, setModo] = useState(null);
+    const [contas, setContas] = useState(null);
+    const [avisosDoModo, setAvisosDoModo] = useState([]);
+    const [formulario, setFormulario] = useState(null);
     const [erro, setErro] = useState('');
-    const [erroLigacao, setErroLigacao] = useState(''); // o erro de uma tentativa de ligar uma conta
-    const [aviso, setAviso] = useState(''); // a caixa escura que aparece em baixo ("Publicação agendada.")
-
-    async function carregarDados() {
-        const [listaDoServidor, resposta] = await Promise.all([pedir('/api/publicacoes'), pedir('/api/modo')]);
-        setPublicacoes(listaDoServidor);
-        setModo(resposta.modo);
-        setContas(resposta.contas ?? null);
-        setAvisosDoModo(resposta.avisos ?? []);
-    }
+    const [erroLigacao, setErroLigacao] = useState('');
+    const [aviso, setAviso] = useState('');
 
     useEffect(() => {
-        if (tokenRegisto) window.history.replaceState(null, '', window.location.pathname);
-    }, [tokenRegisto]);
-
-    // Primeiro confirma a sessão; só depois pede dados protegidos do planeador.
-    useEffect(() => {
-        let montado = true;
-        async function verificarSessao() {
-            try {
-                const config = await pedir('/api/auth/config');
-                if (!montado) return;
-                setRegistoAtivo(config.registoAtivo);
-                setVerificacaoEmailObrigatoria(config.verificacaoEmailObrigatoria);
-                setConfiguracaoCarregada(true);
-                setGoogleAtivo(config.googleAtivo);
-                try {
-                    const sessao = await pedir('/api/auth/me');
-                    await carregarDados();
-                    setUtilizador(sessao);
-                } catch (falha) {
-                    if (falha.status !== 401) throw falha;
-                }
-            } catch (falha) {
-                if (montado) setErroAutenticacao(falha.message);
-            } finally {
-                if (montado) setAVerificarSessao(false);
-            }
-        }
-        verificarSessao();
-        return () => {
-            montado = false;
-        };
+        Promise.all([pedir('/api/publicacoes'), pedir('/api/modo')])
+            .then(([listaDoServidor, resposta]) => {
+                setPublicacoes(listaDoServidor);
+                setModo(resposta.modo);
+                setContas(resposta.contas ?? null);
+                setAvisosDoModo(resposta.avisos ?? []);
+            })
+            .catch((error) => setErro(error.message));
     }, []);
 
-    useEffect(() => {
-        function sessaoExpirada() {
-            setUtilizador(null);
-            setPublicacoes([]);
-            setErroAutenticacao('A tua sessão terminou. Inicia sessão novamente.');
-        }
-        window.addEventListener('sessao-expirada', sessaoExpirada);
-        return () => window.removeEventListener('sessao-expirada', sessaoExpirada);
-    }, []);
-
-    useEffect(() => {
-        if (!utilizador || modo !== 'direto') return undefined;
-        let montado = true;
-        const atualizarPublicacoes = async () => {
-            try {
-                const lista = await pedir('/api/publicacoes');
-                if (montado) setPublicacoes(lista);
-            } catch (falha) {
-                if (montado && falha.status !== 401) setErro(falha.message);
-            }
-        };
-        const intervalo = window.setInterval(atualizarPublicacoes, 15_000);
-        return () => {
-            montado = false;
-            window.clearInterval(intervalo);
-        };
-    }, [utilizador, modo]);
-
-    async function entrar({ email, palavraPasse }) {
-        await pedir('/api/auth/login', pedidoJson('POST', { email, palavraPasse }));
-        const sessao = await pedir('/api/auth/me');
-        await carregarDados();
-        setUtilizador(sessao);
-        setErroAutenticacao('');
-    }
-
-    async function registar({ email, palavraPasse }) {
-        const resposta = await pedir('/api/auth/register', pedidoJson('POST', { email, palavraPasse }));
-        if (resposta.autenticado) {
-            const sessao = await pedir('/api/auth/me');
-            await carregarDados();
-            setUtilizador(sessao);
-            setErroAutenticacao('');
-        }
-        return resposta;
-    }
-
-    async function concluirRegisto({ token, palavraPasse }) {
-        await pedir('/api/auth/register/complete', pedidoJson('POST', { token, palavraPasse }));
-        const sessao = await pedir('/api/auth/me');
-        await carregarDados();
-        setUtilizador(sessao);
-        setErroAutenticacao('');
-    }
-
-    async function sair() {
-        try {
-            await pedir('/api/auth/logout', { method: 'POST' });
-        } catch (falha) {
-            setErroAutenticacao(falha.message);
-        } finally {
-            setUtilizador(null);
-            setPublicacoes([]);
-            setContas(null);
-        }
-    }
-
-    // Depois de ligar (ou tentar ligar) uma conta, o Instagram/YouTube traz-nos de volta ao site com o resultado no
-    // endereço, por exemplo /?ligacao=ok&rede=Instagram. Mostramos um aviso e limpamos o endereço.
     useEffect(() => {
         const parametros = new URLSearchParams(window.location.search);
-        const erroDeLogin = parametros.get('authError');
-        if (erroDeLogin) {
-            setErroAutenticacao(erroDeLogin.slice(0, 300));
-            window.history.replaceState(null, '', window.location.pathname);
-        }
         const resultado = parametros.get('ligacao');
         const rede = parametros.get('rede');
         if (!resultado || !REDES.includes(rede)) return;
 
-        window.history.replaceState(null, '', window.location.pathname); // para o aviso não voltar a aparecer ao recarregar
-        if (resultado === 'ok') setAviso(`${rede} ligado.`);
-        else if (resultado === 'cancelada') setAviso(`Ligação cancelada. O ${rede} não foi ligado.`);
-        else setErroLigacao((parametros.get('detalhe') || `Não consegui ligar o ${rede}.`).slice(0, 400));
+        window.history.replaceState(null, '', window.location.pathname);
+        if (resultado === 'ok') setAviso(t('redeLigada', { rede }));
+        else if (resultado === 'cancelada') setAviso(t('ligacaoCancelada', { rede }));
+        else setErroLigacao((parametros.get('detalhe') || t('naoLigar', { rede })).slice(0, 400));
     }, []);
 
-    // Esconde o aviso passados 3,5 segundos. Se chegar outro aviso antes, a contagem recomeça.
     useEffect(() => {
         if (!aviso) return;
         const temporizador = setTimeout(() => setAviso(''), 3500);
         return () => clearTimeout(temporizador);
     }, [aviso]);
 
-    // ---------- Calendário ----------
-
-    // Muda de mês. O dia escolhido passa a ser hoje (se for o mês de hoje) ou o dia 1.
     function irParaMes(novoMes) {
         setMes(novoMes);
         setDiaSelecionado(eDesteMes(novoMes) ? new Date() : novoMes);
@@ -256,17 +181,11 @@ function App() {
         irParaMes(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
     }
 
-    // Clicar num dia: no telemóvel só escolhe o dia (a lista dele aparece por baixo do calendário).
-    // No ecrã grande, abre logo o formulário nesse dia (se o dia ainda não passou).
     function clicarNoDia(dia) {
         setDiaSelecionado(dia);
         if (window.innerWidth >= ECRA_GRANDE && dia >= inicioDeHoje()) novaPublicacao(dia);
     }
 
-    // ---------- Formulário ----------
-
-    // Abre o formulário para criar uma publicação nesse dia. Os dias que já passaram não servem: usa amanhã.
-    // Começa às 09:00; se essa hora já passou (acontece com o dia de hoje), usa a próxima hora certa.
     function novaPublicacao(dia) {
         const amanha = inicioDeHoje();
         amanha.setDate(amanha.getDate() + 1);
@@ -274,15 +193,11 @@ function App() {
 
         const dataInicial = new Date(diaCerto.getFullYear(), diaCerto.getMonth(), diaCerto.getDate(), 9, 0);
         if (dataInicial <= new Date()) {
-            dataInicial.setTime(Date.now() + 60 * 60 * 1000); // daqui a uma hora...
-            dataInicial.setMinutes(0, 0, 0); // ...arredondada para a hora certa (15:20 -> 15:00)
+            dataInicial.setTime(Date.now() + 60 * 60 * 1000);
+            dataInicial.setMinutes(0, 0, 0);
         }
         setFormulario({ publicacao: null, dataInicial });
     }
-
-    // ---------- Falar com o servidor ----------
-    // Estas três funções são chamadas pelo Formulario. Se der erro, não o apanhamos aqui:
-    // é o Formulario que o apanha e mostra a mensagem dentro da janela.
 
     async function guardarPublicacao(dados) {
         let guardada;
@@ -290,14 +205,13 @@ function App() {
             const id = formulario.publicacao.id;
             guardada = await pedir(`/api/publicacoes/${id}`, pedidoJson('PUT', dados));
             setPublicacoes((antigas) => antigas.map((p) => (p.id === id ? guardada : p)));
-            setAviso('Alterações guardadas.');
+            setAviso(t('alteracoesGuardadas'));
         } else {
             guardada = await pedir('/api/publicacoes', pedidoJson('POST', dados));
-            setPublicacoes((antigas) => [...antigas, guardada]); // (antigas) é sempre a lista mais recente
-            setAviso('Publicação agendada.');
+            setPublicacoes((antigas) => [...antigas, guardada]);
+            setAviso(t('publicacaoAgendadaOk'));
         }
 
-        // Vai para o mês e o dia da publicação, para a veres logo no calendário
         const quando = new Date(guardada.dataHora);
         setMes(new Date(quando.getFullYear(), quando.getMonth(), 1));
         setDiaSelecionado(quando);
@@ -308,93 +222,64 @@ function App() {
         const id = formulario.publicacao.id;
         await pedir(`/api/publicacoes/${id}`, { method: 'DELETE' });
         setPublicacoes((antigas) => antigas.filter((p) => p.id !== id));
-        setAviso('Publicação eliminada.');
+        setAviso(t('publicacaoEliminada'));
         setFormulario(null);
     }
 
-    // Liga uma conta: o botão «Ligar» leva o browser ao Instagram/YouTube (ver server/index.js).
-    // Desligar: pede confirmação (avisando das publicações agendadas que vão falhar) e depois pede ao servidor.
     async function desligarConta(rede) {
         const agendadas = publicacoes.filter((p) => p.rede === rede && p.estado === 'agendada').length;
         let aviso = '';
         if (agendadas > 0) {
-            aviso = ` Tens ${agendadas === 1 ? '1 publicação agendada' : `${agendadas} publicações agendadas`} para o ${rede}: vai falhar enquanto a conta não for ligada outra vez.`;
+            const texto = agendadas === 1 ? t('agendadasUma') : t('agendadasVarias', { n: agendadas });
+            aviso = t('avisoDesligar', { texto, rede });
         }
-        if (!window.confirm(`Desligar o ${rede}?${aviso}`)) return;
+        if (!window.confirm(t('desligarPergunta', { rede, aviso }))) return;
 
         try {
             await pedir(`/api/connections/${rede.toLowerCase()}`, { method: 'DELETE' });
             setContas((await pedir('/api/modo')).contas);
-            setAviso(`${rede} desligado.`);
+            setAviso(t('redeDesligada', { rede }));
         } catch (error) {
             setErro(error.message);
         }
     }
 
-    // Envia a imagem para o servidor e devolve o endereço dela (por exemplo "/uploads/abc.png").
-    // No modo direto, converte-a primeiro para JPEG (ver paraJpeg em cima).
     async function enviarImagem(ficheiro, rede) {
-        if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4'].includes(ficheiro.type)) {
-            throw new Error('Escolhe uma imagem JPG, PNG ou WebP, ou um vídeo MP4.');
-        }
-        const tipoMidia = ficheiro.type === 'video/mp4' ? 'video' : 'imagem';
-        if (tipoMidia === 'video' && ficheiro.size > MAX_VIDEO) throw new Error('O vídeo é demasiado grande (máximo 100 MB).');
-        if (tipoMidia === 'imagem' && ficheiro.size > MAX_IMAGEM) throw new Error('A imagem é demasiado grande (máximo 8 MB).');
-        if (modo === 'direto' && tipoMidia === 'imagem') ficheiro = await paraJpeg(ficheiro, rede);
+        const eVideo = ficheiro.type.startsWith('video/');
+        if (modo === 'direto' && !eVideo) ficheiro = await paraJpeg(ficheiro, rede, t);
+        if (eVideo && ficheiro.size > MAX_VIDEO) throw new Error(t('videoGrande'));
+        if (!eVideo && ficheiro.size > MAX_IMAGEM) throw new Error(t('imagemGrande'));
         const resposta = await pedir('/api/imagens', {
             method: 'POST',
             headers: { 'Content-Type': ficheiro.type },
             body: ficheiro,
         });
-        return { url: resposta.url, tipoMidia: resposta.tipoMidia };
+        return resposta.url;
     }
-
-    // ---------- O que se vê ----------
 
     const visiveis = filtro === 'Todas' ? publicacoes : publicacoes.filter((p) => p.rede === filtro);
-    const jaEstouEmHoje = eDesteMes(mes) && diaSelecionado.toDateString() === hoje.toDateString(); // desativa o botão "Hoje"
-    const nomeDoMes = mes.toLocaleDateString('pt-PT', { month: 'long' }); // "novembro" (a primeira letra maiúscula vem do CSS)
-
-    if (aVerificarSessao) {
-        return <main className="estado-autenticacao"><span className="carregamento-autenticacao" />A verificar sessão…</main>;
-    }
-    if (!utilizador) {
-        return (
-            <AuthPage
-                googleAtivo={googleAtivo}
-                registoAtivo={registoAtivo}
-                verificacaoEmailObrigatoria={verificacaoEmailObrigatoria}
-                configuracaoCarregada={configuracaoCarregada}
-                erroInicial={erroAutenticacao}
-                tokenRegisto={tokenRegisto}
-                aoEntrar={entrar}
-                aoRegistar={registar}
-                aoConcluirRegisto={concluirRegisto}
-            />
-        );
-    }
+    const jaEstouEmHoje = eDesteMes(mes) && diaSelecionado.toDateString() === hoje.toDateString();
+    const nomeDoMes = mes.toLocaleDateString(locale, { month: 'long' });
 
     return (
         <>
-            {/* "inert" = enquanto o formulário está aberto, o resto da página fica desligado:
-                não se consegue clicar nele nem chegar lá com a tecla Tab. */}
+
             <div className="app" inert={formulario !== null}>
-                {/* Barra lateral (só aparece no ecrã grande) */}
                 <aside className="barra-lateral">
                     <a className="barra-lateral-logo" href="/" aria-label="Social Planner">
                         <Logo />
                     </a>
 
-                    <nav aria-label="Principal">
+                    <nav aria-label={t('calendario')}>
                         <a className="menu-item ativo" href="/" aria-current="page">
                             <Icone nome="calendario" />
-                            Calendário
+                            {t('calendario')}
                         </a>
                     </nav>
 
                     <div className="legendas">
                         <section>
-                            <h2 className="titulo-pequeno">Redes</h2>
+                            <h2 className="titulo-pequeno">{t('redes')}</h2>
                             <ul>
                                 {REDES.map((rede) => (
                                     <li key={rede}>
@@ -405,16 +290,14 @@ function App() {
                             </ul>
                         </section>
                         <section>
-                            <h2 className="titulo-pequeno">Estados</h2>
+                            <h2 className="titulo-pequeno">{t('estados')}</h2>
                             <ul>
                                 <li>
                                     <EstadoChip estado="agendada" />
                                 </li>
-                                {modo === 'direto' ? (
-                                    <li><EstadoChip estado="publicada" /></li>
-                                ) : (
-                                    <li><EstadoChip estado="simulada" /></li>
-                                )}
+                                <li>
+                                    <EstadoChip estado="publicada" />
+                                </li>
                                 {modo === 'direto' && (
                                     <li>
                                         <EstadoChip estado="erro" />
@@ -424,34 +307,34 @@ function App() {
                         </section>
                     </div>
 
+                    {ecraGrande && <Utilizador utilizador={utilizador} aoSair={aoSair} />}
+
+                    <BotaoIdioma />
+
                     <p className="fuso">
                         <Icone nome="relogio" tamanho={16} />
-                        Hora do teu computador ({FUSO})
+                        {t('horaComputador', { fuso: FUSO })}
                     </p>
-                    <div className="sessao-utilizador">
-                        <span title={utilizador.email}>{utilizador.email}</span>
-                        <button type="button" onClick={sair}>Terminar sessão</button>
-                    </div>
                 </aside>
 
                 <main className="principal">
-                    {/* Barra de topo (só aparece no telemóvel) */}
                     <div className="barra-topo">
                         <Logo compacto />
-                        <button type="button" className="botao-sair-mobile" onClick={sair}>Sair</button>
+                        {!ecraGrande && <BotaoIdioma className="idioma-topo" />}
+                        {!ecraGrande && <Utilizador utilizador={utilizador} aoSair={aoSair} compacto />}
                     </div>
 
                     <div className="pagina">
                         <header className="cabecalho">
                             <div className="cabecalho-navegacao">
                                 <button type="button" className="btn btn-outline-secondary" onClick={irParaHoje} disabled={jaEstouEmHoje}>
-                                    Hoje
+                                    {t('hoje')}
                                 </button>
                                 <div className="setas">
-                                    <button type="button" className="btn btn-outline-secondary botao-icone" aria-label="Mês anterior" onClick={() => mudarMes(-1)}>
+                                    <button type="button" className="btn btn-outline-secondary botao-icone" aria-label={t('mesAnterior')} onClick={() => mudarMes(-1)}>
                                         <Icone nome="seta-esquerda" />
                                     </button>
-                                    <button type="button" className="btn btn-outline-secondary botao-icone" aria-label="Mês seguinte" onClick={() => mudarMes(1)}>
+                                    <button type="button" className="btn btn-outline-secondary botao-icone" aria-label={t('mesSeguinte')} onClick={() => mudarMes(1)}>
                                         <Icone nome="seta-direita" />
                                     </button>
                                 </div>
@@ -461,8 +344,8 @@ function App() {
                             </div>
 
                             <div className="cabecalho-ferramentas">
-                                {/* Filtro: mostra todas as publicações ou só as de uma rede */}
-                                <div className="filtro" role="group" aria-label="Filtrar por rede">
+
+                                <div className="filtro" role="group" aria-label={t('filtrarRede')}>
                                     {FILTROS.map((nome) => (
                                         <button
                                             key={nome}
@@ -472,13 +355,13 @@ function App() {
                                             onClick={() => setFiltro(nome)}
                                         >
                                             {nome !== 'Todas' && <SeloRede rede={nome} tamanho="pequeno" />}
-                                            {nome}
+                                            {nome === 'Todas' ? t('todas') : nome}
                                         </button>
                                     ))}
                                 </div>
                                 <button type="button" className="btn btn-primary btn-nova" onClick={() => novaPublicacao(diaSelecionado)}>
                                     <Icone nome="mais" />
-                                    Nova publicação
+                                    {t('novaPublicacao')}
                                 </button>
                             </div>
                         </header>
@@ -487,31 +370,34 @@ function App() {
                             <div className="aviso-demo">
                                 <Icone nome="brilho" tamanho={16} />
                                 <div>
-                                    {modo === 'demonstracao' && <p>Modo de demonstração (Instagram e YouTube): as publicações são simuladas e nada sai para as redes.</p>}
+                                    {modo === 'demonstracao' && <p>{t('modoDemo')}</p>}
+                                    {modo === 'swonkie' && (
+                                        <p>{t('modoSwonkie')}</p>
+                                    )}
                                     {modo === 'direto' && (
-                                        <p>Modo direto: à hora marcada, o servidor publica a sério no Instagram e no YouTube. O servidor tem de estar ligado nessa hora.</p>
+                                        <p>{t('modoDireto')}</p>
                                     )}
                                     {avisosDoModo.map((texto) => (
-                                        <p key={texto}>Atenção: {texto}</p>
+                                        <p key={texto}>{t('atencao', { texto: doServidor(texto) })}</p>
                                     ))}
                                 </div>
                             </div>
                         )}
 
-                        {/* As contas do Instagram e do YouTube (só no modo direto) */}
+
                         {modo === 'direto' && contas && (
                             <div className="contas">
                                 {REDES.map((rede) => {
                                     const conta = contas[rede];
-                                    let texto = 'Faltam as chaves no ficheiro .env';
+                                    let texto = t('faltamChaves');
                                     let classe = 'conta-estado';
-                                    if (conta.configurada) texto = 'Ainda não está ligada';
+                                    if (conta.configurada) texto = t('aindaNaoLigada');
                                     if (conta.ligada) {
-                                        texto = `Ligada: ${conta.nome}`;
+                                        texto = t('ligada', { nome: conta.nome });
                                         classe += ' ligada';
                                     }
                                     if (conta.ligada && conta.precisaReligar) {
-                                        texto = `Precisa de ser religada (${conta.nome})`;
+                                        texto = t('precisaReligar', { nome: conta.nome });
                                         classe = 'conta-estado expirada';
                                     }
 
@@ -524,12 +410,12 @@ function App() {
                                             </div>
                                             {conta.configurada && (!conta.ligada || conta.precisaReligar) && (
                                                 <a className="btn btn-primary" href={`/api/connections/${rede.toLowerCase()}/start`}>
-                                                    {conta.ligada ? 'Religar' : 'Ligar'} {rede}
+                                                    {conta.ligada ? t('religar', { rede }) : t('ligar', { rede })}
                                                 </a>
                                             )}
                                             {conta.ligada && !conta.precisaReligar && (
                                                 <button type="button" className="btn btn-outline-secondary" onClick={() => desligarConta(rede)}>
-                                                    Desligar
+                                                    {t('desligar')}
                                                 </button>
                                             )}
                                         </div>
@@ -543,7 +429,7 @@ function App() {
                                 <Icone nome="alerta" tamanho={18} />
                                 <p>{erroLigacao}</p>
                                 <button type="button" className="btn btn-outline-danger" onClick={() => setErroLigacao('')}>
-                                    Fechar
+                                    {t('fechar')}
                                 </button>
                             </div>
                         )}
@@ -551,9 +437,9 @@ function App() {
                         {erro && (
                             <div className="aviso-erro" role="alert">
                                 <Icone nome="alerta" tamanho={18} />
-                                <p>{erro}</p>
+                                <p>{doServidor(erro)}</p>
                                 <button type="button" className="btn btn-outline-danger" onClick={() => window.location.reload()}>
-                                    Tentar outra vez
+                                    {t('tentarOutraVez')}
                                 </button>
                             </div>
                         )}
@@ -581,7 +467,7 @@ function App() {
                 />
             )}
 
-            {/* O aviso aparece aqui. A caixa "role=status" está sempre na página para os leitores de ecrã o lerem. */}
+
             <div className="avisos" role="status">
                 {aviso && (
                     <div className="aviso-toast">
@@ -592,6 +478,30 @@ function App() {
             </div>
         </>
     );
+}
+
+function App() {
+    const { doServidor } = useIdioma();
+    const [sessao, setSessao] = useState({ estado: 'a-verificar', utilizador: null, aviso: '', erro: '' });
+
+    useEffect(() => {
+        fetch('/api/conta')
+            .then((resposta) => resposta.json())
+            .then((dados) => setSessao({ estado: dados.utilizador ? 'dentro' : 'fora', utilizador: dados.utilizador ?? null, aviso: '', erro: '' }))
+            .catch(() => setSessao({ estado: 'erro', utilizador: null, aviso: '', erro: SEM_SERVIDOR }));
+    }, []);
+
+    const entrou = (utilizador) => setSessao({ estado: 'dentro', utilizador, aviso: '', erro: '' });
+    const saiu = async () => {
+        await fetch('/api/conta/sair', { method: 'POST' }).catch(() => {});
+        setSessao({ estado: 'fora', utilizador: null, aviso: '', erro: '' });
+    };
+    const perdeuASessao = useCallback(() => setSessao({ estado: 'fora', utilizador: null, aviso: 'sessaoTerminada', erro: '' }), []);
+
+    if (sessao.estado === 'a-verificar') return <EcraDeEspera />;
+    if (sessao.estado === 'erro') return <EcraDeEspera erro={doServidor(sessao.erro)} />;
+    if (sessao.estado === 'fora') return <Entrar aviso={sessao.aviso} aoEntrar={entrou} />;
+    return <Planeador key={sessao.utilizador.id} utilizador={sessao.utilizador} aoSair={saiu} aoPerderSessao={perdeuASessao} />;
 }
 
 export default App;

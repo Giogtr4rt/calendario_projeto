@@ -1,85 +1,72 @@
 # Social Planner
 
-Planeador de publicações com calendário, contas ligadas e agendamento.
+Calendário para planear publicações no Instagram e no YouTube. Cada pessoa tem a sua conta e vê apenas as próprias publicações. A interface está disponível em português e inglês.
 
-## Tecnologias
-
-- React e Vite
-- Node.js e Express
-- SQLite
-- APIs do Instagram e do YouTube
+O projeto usa Next.js, React e Bootstrap. Contas, publicações e ligações ficam em ficheiros locais; imagens e vídeos ficam em `server/uploads/`.
 
 ## Executar
 
+Requer Node.js 22.13 ou mais recente:
+
 ```bash
 npm install
-npm run servidor
 npm run dev
 ```
 
-Abra `http://localhost:5173`.
+Abre [http://localhost:3000](http://localhost:3000) e cria uma conta.
 
-Para usar o site já compilado:
+Para produção:
 
 ```bash
 npm run build
 npm start
 ```
 
-Abra `http://localhost:3000`.
+Com Docker: `docker compose up --build`.
 
-## Configuração
+## Modos
 
-Configure o ficheiro `.env` na raiz do projeto:
+O modo é escolhido automaticamente pelas chaves do `.env`:
 
-```dotenv
-PUBLIC_BASE_URL=https://seu-dominio.app.github.dev
-APP_URL=https://seu-dominio.app.github.dev
+- **Demonstração:** sem chaves; não publica nas redes.
+- **Direto:** publica no Instagram e/ou YouTube.
+- **Swonkie:** agenda através da Swonkie (apenas Instagram); define `SWONKIE_API_ID` e `SWONKIE_API_KEY` no `.env`.
 
-META_APP_ID=
-META_APP_SECRET=
-INSTAGRAM_UNIFIED_CONFIG_ID=
+## Publicar diretamente
 
+Cria `.env` na raiz do projeto:
+
+```env
+PUBLIC_BASE_URL=https://o-teu-dominio
+INSTAGRAM_APP_ID=
+INSTAGRAM_APP_SECRET=
 YOUTUBE_CLIENT_ID=
 YOUTUBE_CLIENT_SECRET=
-YOUTUBE_PRIVACY=private
+YOUTUBE_VISIBILIDADE=private
 ```
 
-`YOUTUBE_PRIVACY` pode ser `private`, `unlisted` ou `public`.
+`PUBLIC_BASE_URL` tem de ser um endereço HTTPS acessível pelo Instagram e pela Google. Define-o como endereço de callback nas respetivas consolas:
 
-O callback do YouTube deve ser:
+- Instagram: `/api/connections/instagram/callback`
+- YouTube: `/api/connections/youtube/callback`
 
-```text
-https://seu-dominio.app.github.dev/api/connections/youtube/callback
-```
+É necessária uma conta profissional do Instagram e um canal do YouTube. Ativa a YouTube Data API v3; o servidor pede automaticamente as permissões necessárias. `YOUTUBE_VISIBILIDADE` aceita `private`, `unlisted` ou `public` (por omissão, `private`).
 
-O `.env` contém segredos e não deve ser enviado ao Git.
+Liga as contas no site depois de configurar as chaves. Enquanto as aplicações não forem aprovadas, usa contas de teste da Meta e da Google. Mantém o servidor ligado à hora das publicações.
 
-## Funcionalidades
+## Limites e agendamento
 
-- calendário mensal;
-- criação e edição de publicações;
-- ligação às contas Instagram e YouTube;
-- imagens para Instagram;
-- vídeos MP4 para YouTube;
-- agendamento pelo servidor;
-- filtros por rede;
-- estados de agendada, publicada e erro.
+- Instagram: uma imagem por publicação; é convertida para JPEG. Legenda até 2200 caracteres.
+- YouTube: vídeos MP4, MOV ou WebM até 100 MB; título até 100 caracteres e descrição até 5000.
+- O servidor verifica as publicações a cada 30 segundos. Em falhas temporárias, tenta novamente até três vezes; se não souber se a publicação foi enviada, não repete para evitar duplicados.
 
-## Docker
+## Migrar uma conta antiga
+
+Para contas da versão SQLite anterior, para o servidor e executa:
 
 ```bash
-docker compose up --build
+npm run data:migrate
+npm run password:reset -- email@exemplo.com
 ```
 
-Abra `http://localhost:3000`.
-
-## Estrutura
-
-- `src/`: interface React;
-- `server/index.js`: servidor e API;
-- `server/redes.js`: integrações com Instagram e YouTube;
-- `server/store.js`: publicações;
-- `server/db.js`: base de dados SQLite;
-- `server/uploads/`: ficheiros enviados;
-- `server/data/`: dados da aplicação.
+O segundo comando pede uma nova palavra-passe sem a mostrar no terminal.
